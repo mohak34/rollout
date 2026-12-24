@@ -1,38 +1,65 @@
-import { demoTarget } from "./web/demo"
 import assert from "node:assert/strict"
-import { flight, hz } from "./web/flight"
+import { flight, type Samples } from "./web/flight"
+import { course, gates, type Mode } from "./web/demo"
 
-const sim = await flight(await Bun.file(Bun.argv[2] ?? "web/public/quad.wasm").arrayBuffer())
-function settle(label: string) {
-  let peak = 0
-  for (let i = 0; i < 5 * hz; i++) {
-    sim.step(1)
-    const s = sim.state
-    assert(Object.values(s).every(Number.isFinite))
-    assert([s.left, s.right].every(n => n >= 0 && n <= 11))
-    peak = Math.max(peak, Math.abs(s.angle))
+const binary = await Bun.file(Bun.argv[2] ?? "web/public/quad.wasm").arrayBuffer()
+console.log("Wasm KiB", binary.byteLength / 1024)
+const sim = await flight(binary)
+const scene = course(sim)
+const s = sim.state
+let clearance = Infinity
+function advance(count: Samples) {
+  const start = performance.now()
+  sim.solve(count)
+  const duration = performance.now() - start
+  assert.equal(s[23], count * 32)
+  for (let sub = 0; sub < 10; sub++) {
+    sim.step()
+    for (let i = 0; i < 17; i++) assert(Number.isFinite(s[i]))
+    assert(s[1] > 0.32 && s[1] < 6)
+    assert(Math.abs(Math.hypot(s[6],s[7],s[8],s[9])-1) < 1e-5)
+    for (let i = 13; i < 17; i++) assert(s[i] >= 0 && s[i] <= 6.5)
+    for (let i = 0; i < s[20]; i++) {
+      const j = 32+i*8
+      const dt = (sub+1)*0.004
+      const distance = Math.hypot(s[0]-s[j]-dt*s[j+4],s[2]-s[j+2]-dt*s[j+6])-s[j+3]
+      clearance = Math.min(clearance, distance)
+      assert(distance > 0.32, "pillar clearance " + distance)
+    }
   }
-  const { x, y, vx, vy, angle, spin } = sim.state
-  const error = Math.hypot(x - 4, y - 2)
-  console.log(label, { error, peak })
-  assert(peak > 0.2 && peak < 0.85)
-  assert(error < 0.001 && Math.hypot(vx, vy, angle, spin) < 0.005)
+  return duration
 }
-sim.target(4, 2)
-settle("waypoint")
-sim.disturb(-5, 3, 4)
-assert(sim.state.vx < -4.9)
-settle("recovery")
-sim.reset()
-assert.equal(sim.state.x, 0)
-assert.equal(sim.state.tx, 0)
+function error() {
+  return Math.hypot(s[0]-s[17],s[1]-s[18],s[2]-s[19])
+}
+s[20] = 1
+s.set([3,2,0,0.65,0,0,0,2],32)
+sim.target(6,1.5,0)
+for (let i = 0; i < 125; i++) advance(256)
+console.log("blocked waypoint", { clearance, error: error() })
+assert(error() < 0.15)
+sim.disturb(4,-2,3)
+assert(s[3] > 3.9)
+for (let i = 0; i < 125; i++) advance(256)
+console.log("gust recovery", error())
+assert(error() < 0.15 && Math.hypot(s[3],s[4],s[5]) < 0.15)
 
-for (let tick = 0; tick < 15 * hz; tick++) {
-  demoTarget(sim, tick, { x: 8, y: 4 })
-  sim.step(1)
-  assert(Object.values(sim.state).every(Number.isFinite))
-  assert(Math.abs(sim.state.angle) < 0.85)
+function benchmark(mode: Mode, count: Samples) {
+  scene.reset(mode)
+  clearance = Infinity
+  let ms = 0
+  const ticks = 750
+  for (let tick = 0; tick < ticks; tick++) {
+    scene.update()
+    ms += advance(count)
+  }
+  ms /= ticks
+  console.log(mode, { count, gates: scene.passed, clearance, ms, stepsPerSecond: Math.round(count*32000/ms) })
+  assert(scene.passed >= gates.length)
+  assert(sim.paths.every(Number.isFinite) && sim.optimal.every(Number.isFinite))
+  assert(sim.costs.every(cost => cost >= 0 && cost <= 1))
 }
-const { x, y, vx, vy } = sim.state
-console.log("demo finish", { x, y, vx, vy })
-assert(Math.hypot(x, y, vx, vy) < 0.02)
+benchmark("Slalom",128)
+benchmark("Slalom",256)
+benchmark("Slalom",512)
+benchmark("Moving",256)

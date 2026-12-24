@@ -1,74 +1,274 @@
 namespace quad
 
-// Host buffer in SI units: x, y, vx, vy, angle, angular velocity,
-// left thrust, right thrust, target x, target y.
+// Shared f32 buffer. Position, velocity, unit quaternion (wxyz), body
+// rates, four motors, goal, obstacle count, statistics and controller state.
 @export("reset")
-pub fn reset(mut s: [f64]) {
-    for i in 0..10 { s[i] = 0.0 }
-    s[6] = 4.905
-    s[7] = 4.905
+pub fn reset(mut s: [f32]) {
+    for i in 0..320 { s[i] = 0.0 }
+    s[1] = 1.5
+    s[6] = 1.0
+    s[18] = 1.5
+    for i in 13..17 { s[i] = 2.4525 }
+    s[24] = 7919.0
 }
 
 @export("set_target")
-pub fn set_target(mut s: [f64], x: f64, y: f64) {
-    s[8] = x
-    s[9] = y
+pub fn set_target(mut s: [f32], x: f32, y: f32, z: f32) {
+    s[17] = x
+    s[18] = y
+    s[19] = z
 }
 
 @export("disturb")
-pub fn disturb(mut s: [f64], vx: f64, vy: f64, spin: f64) {
-    s[2] = s[2] + vx
-    s[3] = s[3] + vy
-    s[5] = s[5] + spin
+pub fn disturb(mut s: [f32], x: f32, y: f32, z: f32) {
+    s[3] = s[3] + x
+    s[4] = s[4] + y
+    s[5] = s[5] + z
+    s[10] = s[10] + 3.0
+    s[11] = s[11] - 2.0
+    s[12] = s[12] + 3.5
 }
 
+fn motor(force: f32) -> f32 { force.clamp(0.0, 6.5) }
+
+// World Y is up. The geometric controller rotates body Y toward the
+// commanded specific force. X-frame rotor order is ++, -+, --, +- (x,z).
 @export("step")
-pub fn step(mut s: [f64], count: u32) {
-    let dt = 1.0 / 240.0
-    let gravity = 9.81
-    let arm = 0.22
-    let inertia = 0.024
-    for _ in 0..count {
-        // Position PD commands acceleration for a 1 kg vehicle.
-        let ax = 10.0 * (s[8] - s[0]) - 5.6 * s[2]
-        let lift = (gravity + 12.0 * (s[9] - s[1]) - 6.0 * s[3]).clamp(3.0, 17.0)
-        let bank = std.f64.atan2(-ax, lift).clamp(-0.68, 0.68)
-        let torque = inertia * (400.0 * (bank - s[4]) - 36.0 * s[5])
-        let vertical = s[4].cos()
-        let mean = 0.5 * lift / vertical.clamp(0.6, 1.0)
-        let split = torque / (2.0 * arm)
-        s[6] = (mean - split).clamp(0.0, 11.0)
-        s[7] = (mean + split).clamp(0.0, 11.0)
+pub fn step_wasm(mut s: [f32]) { step(mut s) }
 
-        // Semi-implicit Euler uses the realized motor forces after saturation.
-        let thrust = s[6] + s[7]
-        s[2] = s[2] + dt * (-thrust * s[4].sin() - 0.18 * s[2])
-        s[3] = s[3] + dt * (thrust * vertical - gravity - 0.18 * s[3])
-        s[5] = s[5] + dt * arm * (s[7] - s[6]) / inertia
-        s[0] = s[0] + dt * s[2]
-        s[1] = s[1] + dt * s[3]
-        s[4] = s[4] + dt * s[5]
-    }
+fn step(mut s: [f32]) {
+    let dt = 0.004f32
+    let w = s[6]
+    let x = s[7]
+    let y = s[8]
+    let z = s[9]
+    let ux = 2.0 * (x*y - w*z)
+    let uy = 1.0 - 2.0 * (x*x + z*z)
+    let uz = 2.0 * (y*z + w*x)
+    let fx = s[27]
+    let fy = 9.81 + s[28]
+    let fz = s[29]
+    let inv = 1.0 / (fx*fx + fy*fy + fz*fz).sqrt()
+    let bx = (1.0 - 2.0*(y*y + z*z))*fx + 2.0*(x*y + w*z)*fy + 2.0*(x*z - w*y)*fz
+    let bz = 2.0*(x*z + w*y)*fx + 2.0*(y*z - w*x)*fy + (1.0 - 2.0*(x*x + y*y))*fz
+    let base = 0.25 * (ux*fx + uy*fy + uz*fz)
+    let a = (0.012 / 0.56) * (625.0*bz*inv - 46.0*s[10])
+    let b = (0.021 / 0.072) * (-10.0*y - 5.0*s[11])
+    let c = (0.012 / 0.56) * (-625.0*bx*inv - 46.0*s[12])
+    let m0 = motor(base - a + b + c)
+    let m1 = motor(base - a - b - c)
+    let m2 = motor(base + a + b - c)
+    let m3 = motor(base + a - b + c)
+    s[13] = m0
+    s[14] = m1
+    s[15] = m2
+    s[16] = m3
+    let thrust = m0 + m1 + m2 + m3
+    let p = s[10] + dt*(0.14*(m2+m3-m0-m1) + 0.009*s[11]*s[12])/0.012
+    let q = s[11] + dt*0.018*(m0+m2-m1-m3)/0.021
+    let r = s[12] + dt*(0.14*(m0+m3-m1-m2) - 0.009*s[10]*s[11])/0.012
+    s[10] = p
+    s[11] = q
+    s[12] = r
+    let nw = w - 0.5*dt*(x*p + y*q + z*r)
+    let nx = x + 0.5*dt*(w*p + y*r - z*q)
+    let ny = y + 0.5*dt*(w*q + z*p - x*r)
+    let nz = z + 0.5*dt*(w*r + x*q - y*p)
+    let norm = 1.0 / (nw*nw + nx*nx + ny*ny + nz*nz).sqrt()
+    s[6] = nw*norm
+    s[7] = nx*norm
+    s[8] = ny*norm
+    s[9] = nz*norm
+    s[3] = s[3] + dt*(thrust*ux - 0.18*s[3])
+    s[4] = s[4] + dt*(thrust*uy - 9.81 - 0.18*s[4])
+    s[5] = s[5] + dt*(thrust*uz - 0.18*s[5])
+    for i in 0..3 { s[i] = s[i] + dt*s[i+3] }
 }
 
-test "hover balances gravity" {
-    let s = [0.0f64; 10]
-    reset(mut s)
-    step(mut s, 480)
-    assert s[1].abs() < 0.00001
-    assert s[4] == 0.0
+@overflow(wrap)
+fn random(mut seed: u32) -> f32 {
+    seed = seed ^ (seed << 13)
+    seed = seed ^ (seed >> 17)
+    seed = seed ^ (seed << 5)
+    seed.to_f32() * 0.0000000004656612873 - 1.0
 }
 
-test "saturated maneuver settles" {
-    let s = [0.0f64; 10]
-    reset(mut s)
-    set_target(mut s, 5.0, -2.0)
-    for _ in 0..1200 {
-        step(mut s, 1)
-        assert s[6] >= 0.0 && s[6] <= 11.0
-        assert s[7] >= 0.0 && s[7] <= 11.0
-        assert s[4].abs() < 0.8
+fn sq(x: f32) -> f32 { x*x }
+
+fn barrier(d: f32) -> f32 {
+    if d >= 0.8 { return 0.0 }
+    45.0*sq(0.8-d) + if d < 0.0 { 500.0 } else { 0.0 }
+}
+
+// Closed-loop prediction approximates attitude response by a thrust lag.
+// Obstacles are x,y,z,radius,vx,vy,vz,half-height (zero for spheres).
+fn predict(mut s: [f32], k: u32, mut seed: u32, best: bool) -> f32 {
+    let x = s[0]
+    let y = s[1]
+    let z = s[2]
+    let vx = s[3]
+    let vy = s[4]
+    let vz = s[5]
+    let ax = 19.62*(s[7]*s[8]-s[6]*s[9])
+    let az = 19.62*(s[8]*s[9]+s[6]*s[7])
+    let obstacles = s[20].clamp(0.0, 12.0).to_u32()
+    let total = 0.0f32
+    let ex = 0.0f32
+    let ey = 0.0f32
+    let ez = 0.0f32
+    let last_x = s[27]
+    let last_y = s[28]
+    let last_z = s[29]
+    let spread = (sq(x-s[17])+sq(y-s[18])+sq(z-s[19])+sq(vx)+sq(vy)+sq(vz)).sqrt().clamp(0.0, 1.0)
+    for t in 0..32u32 {
+        let j = 128 + 3*t
+        let u = s[j]
+        let v = s[j+1]
+        let h = s[j+2]
+        if !best {
+            if t % 5 == 0 && k != 0 {
+                ex = random(mut seed)*8.0*spread
+                ey = random(mut seed)*4.0*spread
+                ez = random(mut seed)*8.0*spread
+            }
+            u = (0.65*u + 0.35*(5.0*(s[17]-x)-3.8*vx).clamp(-7.0,7.0) + ex).clamp(-8.0,8.0)
+            v = (0.65*v + 0.35*(7.0*(s[18]-y)-4.5*vy).clamp(-4.0,6.0) + ey).clamp(-5.0,7.0)
+            h = (0.65*h + 0.35*(5.0*(s[19]-z)-3.8*vz).clamp(-7.0,7.0) + ez).clamp(-8.0,8.0)
+            let offset = 13248 + k*96 + 3*t
+            s[offset] = u
+            s[offset+1] = v
+            s[offset+2] = h
+        }
+        ax = ax + 0.4*(u-ax)
+        az = az + 0.4*(h-az)
+        vx = vx + 0.04*(ax-0.18*vx)
+        vy = vy + 0.04*(v-0.18*vy)
+        vz = vz + 0.04*(az-0.18*vz)
+        x = x + 0.04*vx
+        y = y + 0.04*vy
+        z = z + 0.04*vz
+        if best || k < 128 {
+            let out = if best { 224 + 3*t } else { 320 + k*96 + 3*t }
+            s[out] = x
+            s[out+1] = y
+            s[out+2] = z
+        }
+        let dx = x-s[17]
+        let dy = y-s[18]
+        let dz = z-s[19]
+        let tracking = sq(dx)+2.0*sq(dy)+sq(dz)
+        let speed = sq(vx)+sq(vy)+sq(vz)
+        let lateral = dx*s[26]-dz*s[25]
+        total = total + tracking + 0.14*speed + 0.015*(sq(u)+sq(v)+sq(h))
+        total = total + 0.02*(sq(u-last_x)+sq(v-last_y)+sq(h-last_z))
+        total = total + 1.5*sq(lateral)/(1.0+sq(dx*s[25]+dz*s[26]))
+        last_x = u
+        last_y = v
+        last_z = h
+        if t == 31 { total = total + 7.0*tracking + speed }
+        total = total + barrier(y-0.25) + barrier(5.75-y) + barrier(12.0-x.abs()) + barrier(12.0-z.abs())
+        let time = (t+1).to_f32()*0.04
+        for i in 0..obstacles {
+            let o = 32 + i*8
+            let ox = x-s[o]-time*s[o+4]
+            let oy = y-s[o+1]-time*s[o+5]
+            let oz = z-s[o+2]-time*s[o+6]
+            let radius = s[o+3] + 0.32
+            let horizontal = sq(ox)+sq(oz)
+            if horizontal < sq(radius+0.8) {
+                let d = if s[o+7] == 0.0 {
+                    (horizontal+sq(oy)).sqrt()-radius
+                } else {
+                    (horizontal.sqrt()-radius).max(oy.abs()-s[o+7]-0.32)
+                }
+                total = total + barrier(d)
+                if d < 0.0 && !best { s[62400+k] = 1.0 }
+            }
+        }
     }
-    assert (s[0] - 5.0).abs() < 0.001
-    assert (s[1] + 2.0).abs() < 0.001
+    total
+}
+
+// Independent shooting samples run in one Wasm invocation. The first
+// 128 paths stay resident for rendering, including rejected samples.
+@export("solve")
+pub fn solve_wasm(mut s: [f32], count: u32) { solve(mut s, count) }
+
+fn solve(mut s: [f32], count: u32) {
+    assert count == 128 || count == 256 || count == 512
+    let seed = s[24].to_u32()
+    let low = 1.0e30f32
+    let collisions = 0.0f32
+    for k in 0..count {
+        s[62400+k] = 0.0
+        let cost = predict(mut s, k, mut seed, false)
+        collisions = collisions + s[62400+k]
+        s[12736+k] = cost
+        low = low.min(cost)
+    }
+    s[24] = (seed >> 8).to_f32() + 1.0
+    s[21] = low
+    s[22] = collisions / count.to_f32()
+    s[23] = count.to_f32()*32.0
+    let sum = 0.0f32
+    for k in 0..count {
+        let delta = s[12736+k]-low
+        let weight = (-delta/14.0).exp()
+        if k < 128 { s[12608+k] = if s[62400+k] > 0.0 { 1.0 } else { delta/(delta+120.0)*0.9 } }
+        s[12736+k] = weight
+        sum = sum + weight
+    }
+    for j in 0..96u32 {
+        let value = 0.0f32
+        for k in 0..count {
+            value = value + s[12736+k]*s[13248+96*k+j]
+        }
+        s[128+j] = value/sum
+    }
+    let _ = predict(mut s, 0, mut seed, true)
+    for i in 0..3 { s[27+i] = s[128+i] }
+    for j in 0..93 { s[128+j] = s[131+j] }
+}
+
+fn advance(mut s: [f32]) {
+    solve(mut s, 256)
+    for _ in 0..10 { step(mut s) }
+}
+
+test "level hover holds altitude" {
+    let s = [0.0f32; 62912]
+    reset(mut s)
+    for _ in 0..50 { advance(mut s) }
+    assert (s[1]-1.5).abs() < 0.001
+    assert (s[6]-1.0).abs() < 0.001
+}
+
+test "blocked waypoint clears the pillar" {
+    let s = [0.0f32; 62912]
+    reset(mut s)
+    s[20] = 1.0
+    s[32] = 3.0
+    s[33] = 2.0
+    s[35] = 0.65
+    s[39] = 2.0
+    set_target(mut s, 6.0, 1.5, 0.0)
+    for _ in 0..125 {
+        solve(mut s, 256)
+        for _ in 0..10 {
+            step(mut s)
+            assert sq(s[0]-3.0)+sq(s[2]) > sq(0.97)
+        }
+    }
+    assert sq(s[0]-6.0)+sq(s[1]-1.5)+sq(s[2]) < 0.01
+}
+
+test "reject translational and rotational impulse" {
+    let s = [0.0f32; 62912]
+    reset(mut s)
+    disturb(mut s, 4.0, -2.0, 3.0)
+    for _ in 0..125 {
+        advance(mut s)
+        assert s[1] > 0.32
+    }
+    assert sq(s[0])+sq(s[1]-1.5)+sq(s[2]) < 0.01
 }
