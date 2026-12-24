@@ -53,6 +53,17 @@ function benchmark(mode: Mode, count: Samples) {
     scene.update()
     if (mode === "Slalom" && tick === 65) gust(sim)
     ms += advance(count)
+    if (count === 512) {
+      for (const aspect of [16/9, 390/756]) {
+        const n = sim.frame(tick ? 0.04 : 0,aspect,(scene.passed+1)%gates.length,true)
+        assert(n > 0 && n % 3 === 0 && n*4 <= sim.vertices.length)
+        assert(sim.camera.every(Number.isFinite))
+        const [x,y,z,yaw,pitch] = sim.camera
+        const dx=s[0]-x, dz=s[2]-z
+        const depth=(dx*Math.sin(yaw)+dz*Math.cos(yaw))*Math.cos(pitch)-(s[1]-y)*Math.sin(pitch)
+        assert(depth > 0 && Math.abs(2*(dz*Math.sin(yaw)-dx*Math.cos(yaw))) < aspect*depth)
+      }
+    }
   }
   ms /= ticks
   console.log(mode, { count, gates: scene.passed, clearance, ms, stepsPerSecond: Math.round(count*32000/ms) })

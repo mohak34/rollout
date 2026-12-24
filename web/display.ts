@@ -1,267 +1,163 @@
-import * as T from "three"
-import { OrbitControls } from "three/addons/controls/OrbitControls.js"
 import { gates, type course } from "./demo"
 import type { Flight } from "./flight"
+import { vertex, fragment } from "./shaders"
 
-const cyan = 0x48f4ea
-const amber = 0xffad52
-const light = (color: number, opacity = 1) => new T.MeshBasicMaterial({
-  color, opacity, transparent: opacity < 1, depthWrite: opacity === 1, side: T.DoubleSide,
-})
-function ring(radius: number, thickness: number, material: T.MeshBasicMaterial) {
-  return new T.Mesh(new T.TorusGeometry(radius,thickness,8,72),material)
-}
+export function display(canvas: HTMLCanvasElement, sim: Flight, scene: ReturnType<typeof course>) {
+  const gl = canvas.getContext("webgl2",{antialias:true,alpha:false})
+  if (!gl) throw new Error("WebGL 2 unavailable")
+  const s = sim.state, camera = sim.camera
+  const program = gl.createProgram()!
+  for (const [type,code] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]] as const) {
+    const shader = gl.createShader(type)!
+    gl.shaderSource(shader,code)
+    gl.compileShader(shader)
+    if (!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader)!)
+    gl.attachShader(program,shader)
+  }
+  gl.linkProgram(program)
+  if (!gl.getProgramParameter(program,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program)!)
+  gl.useProgram(program)
+  const uniform = (name:string) => gl.getUniformLocation(program,name)
+  const eye = uniform("eye"), drone = uniform("drone"), q = uniform("q")
+  const lens = uniform("lens"), shadowPass = uniform("shadowPass")
+  const chase = uniform("chase")
+  gl.enable(gl.DEPTH_TEST)
+  gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)
+  gl.clearColor(1,.93,.82,1)
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
+  gl.enableVertexAttribArray(0)
+  gl.vertexAttribPointer(0,4,gl.FLOAT,false,0,0)
 
-function vehicle() {
-  const body = new T.Group()
-  const carbon = new T.MeshStandardMaterial({ color: 0x28394b, metalness: 0.45, roughness: 0.45 })
-  const shell = new T.MeshStandardMaterial({ color: 0xdae6ef })
-  const led = light(cyan)
-  const fuselage = new T.Mesh(new T.BoxGeometry(0.19,0.085,0.31),carbon)
-  const battery = new T.Mesh(new T.BoxGeometry(0.145,0.052,0.23),shell)
-  battery.position.y = 0.06
-  const front = new T.Mesh(new T.BoxGeometry(0.17,0.034,0.02),led)
-  front.position.z = -0.16
-  body.add(fuselage,battery,front)
-  for (const angle of [-Math.PI/4,Math.PI/4]) {
-    const arm = new T.Mesh(new T.BoxGeometry(0.53,0.038,0.048),carbon)
-    arm.rotation.y = angle
-    body.add(arm)
-  }
-  const rotors = []
-  for (const [x,z] of [[1,1],[-1,1],[-1,-1],[1,-1]]) {
-    const motor = new T.Mesh(new T.CylinderGeometry(0.041,0.041,0.09,16),carbon)
-    motor.position.set(x*0.18,0,z*0.18)
-    const disc = new T.Mesh(new T.CircleGeometry(0.14,36),light(0xbbfaff,0.24))
-    disc.rotation.x = -Math.PI/2
-    disc.position.y = 0.052
-    const rim = ring(0.14,0.004,light(z < 0 ? cyan : 0xff684c,0.9))
-    const blade = new T.Mesh(new T.BoxGeometry(0.27,0.022,0.004),light(0xe6ffff,0.6))
-    disc.add(blade,rim)
-    const plume = new T.Mesh(new T.ConeGeometry(0.095,1,18,1,true),light(cyan,0.16))
-    plume.geometry.rotateX(Math.PI)
-    plume.geometry.translate(0,-0.5,0)
-    plume.material.blending = T.AdditiveBlending
-    motor.add(disc,plume)
-    body.add(motor)
-    rotors.push({ disc, plume })
-  }
-  return { body, rotors }
-}
+  const size = 1536
+  const depth = gl.createTexture()
+  gl.bindTexture(gl.TEXTURE_2D,depth)
+  gl.texStorage2D(gl.TEXTURE_2D,1,gl.DEPTH_COMPONENT24,size,size)
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE)
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR)
+  const indices = new Uint16Array(129*31*2)
+  for(let i=0;i<indices.length;i++) indices[i]=Math.floor(i/62)*32+Math.floor((i%62+1)/2)
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer())
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW)
+  const buffer = gl.createFramebuffer()
+  gl.bindFramebuffer(gl.FRAMEBUFFER,buffer)
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,depth,0)
+  gl.drawBuffers([gl.NONE])
+  gl.readBuffer(gl.NONE)
+  const stencil = document.createElement("canvas")
+  stencil.width = stencil.height = 256
+  const ctx = stencil.getContext("2d")!
+  ctx.font = "900 210px sans-serif"
+  ctx.fillStyle = "white"
+  ctx.fillText("04",8,202)
+  gl.activeTexture(gl.TEXTURE1)
+  gl.bindTexture(gl.TEXTURE_2D,gl.createTexture())
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,stencil)
+  gl.generateMipmap(gl.TEXTURE_2D)
+  gl.uniform1i(uniform("markings"),1)
+  gl.activeTexture(gl.TEXTURE0)
 
-function trajectories(scene: T.Scene, sim: Flight) {
-  const geometry = new T.BufferGeometry()
-  const positions = new T.BufferAttribute(sim.paths,3).setUsage(T.DynamicDrawUsage)
-  const colors = new T.BufferAttribute(new Float32Array(sim.paths.length),3).setUsage(T.DynamicDrawUsage)
-  const indices = []
-  for (let i = 0; i < 128*32; i++) if (i%32 !== 31) indices.push(i,i+1)
-  geometry.setIndex(indices)
-  geometry.setAttribute("position",positions)
-  geometry.setAttribute("color",colors)
-  const cloud = new T.LineSegments(geometry,new T.LineBasicMaterial({
-    vertexColors: true, transparent: true, opacity: 0.29, depthWrite: false,
-  }))
-  const best = new T.BufferGeometry()
-  const plan = new T.BufferAttribute(sim.optimal,3).setUsage(T.DynamicDrawUsage)
-  best.setAttribute("position",plan)
-  const line = new T.Line(best,new T.LineBasicMaterial({ color: 0xf0ffff, transparent: true }))
-  line.renderOrder = 2
-  const dots = new T.Points(best,new T.PointsMaterial({ color: 0xd5fffc, size: 0.037 }))
-  cloud.frustumCulled = line.frustumCulled = dots.frustumCulled = false
-  scene.add(cloud,line,dots)
-  const color = new T.Color()
-  const warm = new T.Color(amber)
-  return () => {
-    for (let i = 0; i < 128; i++) {
-      const cost = sim.costs[i]
-      if (cost === 1) color.setHex(0xff405a)
-      else color.setHex(0x12edef).lerp(warm,cost*cost)
-      for (let j = 0; j < 32; j++) colors.setXYZ(i*32+j,color.r,color.g,color.b)
-    }
-    positions.needsUpdate = colors.needsUpdate = plan.needsUpdate = true
+  let follow=true, yaw=0, pitch=.55, distance=14, cx=0, cz=0
+  let startX=0,startY=0,drag=-1,dx=0,dz=0,plane=0
+  function cast(e:PointerEvent,height:number) {
+    const x=(e.clientX-canvas.clientWidth/2)/canvas.clientHeight
+    const y=.5-e.clientY/canvas.clientHeight
+    const a=camera[3], b=camera[4]
+    const t=(camera[1]-height)/(Math.sin(b)-y*Math.cos(b))
+    if (t<=0 || !Number.isFinite(t)) return
+    const f=Math.cos(b)+y*Math.sin(b)
+    return [camera[0]+t*(f*Math.sin(a)-x*Math.cos(a)),camera[2]+t*(f*Math.cos(a)+x*Math.sin(a))]
   }
-}
-
-export function display(canvas: HTMLCanvasElement, sim: Flight, courseState: ReturnType<typeof course>) {
-  const renderer = new T.WebGLRenderer({ canvas, antialias: true })
-  const scene = new T.Scene()
-  scene.background = new T.Color(0x080b10)
-  scene.fog = new T.FogExp2(0x080b10,0.043)
-  const camera = new T.PerspectiveCamera(53,1,0.04,100)
-  const orbit = new OrbitControls(camera,canvas)
-  orbit.enabled = false
-  orbit.enableDamping = true
-  orbit.minDistance = 2
-  orbit.maxDistance = 34
-  orbit.maxPolarAngle = Math.PI*0.48
-  const resize = () => {
-    renderer.setPixelRatio(Math.min(devicePixelRatio,2))
-    renderer.setSize(canvas.clientWidth,canvas.clientHeight,false)
-    camera.aspect = canvas.clientWidth / canvas.clientHeight
-    camera.updateProjectionMatrix()
-  }
-  resize()
-  window.addEventListener("resize",resize)
-  const sun = new T.DirectionalLight(0xd2eaff,3.5)
-  sun.position.set(5,8,4)
-  scene.add(sun,new T.HemisphereLight(0xe1f2ff,0x637ba8,2))
-  const floor = new T.Mesh(new T.PlaneGeometry(120,120),new T.MeshBasicMaterial({ color: 0x0e1722 }))
-  floor.rotation.x = -Math.PI/2
-  floor.position.y = -0.01
-  scene.add(floor,new T.GridHelper(72,72,0x354863,0x233348))
-  const { body, rotors } = vehicle()
-  const shadow = ring(0.33,0.016,light(cyan,0.7))
-  shadow.rotation.x = -Math.PI/2
-  const drop = new T.Mesh(new T.CylinderGeometry(0.006,0.006,1,6),light(cyan,0.52))
-  const goal = new T.Mesh(new T.OctahedronGeometry(0.2),light(amber))
-  goal.add(ring(0.36,0.012,light(amber)))
-  scene.add(body,drop,shadow,goal)
-  const rings = gates.map(([x,y,z],i) => {
-    const [px,,pz] = gates[(i+gates.length-1)%gates.length]
-    const gate = ring(1.22,0.035,light(cyan))
-    gate.add(ring(1.22,0.095,light(cyan,0.13)),ring(1.34,0.009,light(cyan,0.45)))
-    gate.position.set(x,y,z)
-    gate.rotation.y = Math.atan2(x-px,z-pz)
-    scene.add(gate)
-    return gate
-  })
-  const pillars = gates.map(() => {
-    const column = new T.Mesh(new T.CylinderGeometry(1,1,2,40),new T.MeshStandardMaterial({
-      color: 0x422834, transparent: true, opacity: 0.74, depthWrite: false,
-    }))
-    for (const y of [-0.99,-0.94,0.94,0.99]) {
-      const band = ring(1,0.012,light(0xff6756))
-      band.rotation.x = Math.PI/2
-      band.position.y = y
-      column.add(band)
-    }
-    for (let i = 0; i < 8; i++) {
-      const edge = new T.Mesh(new T.BoxGeometry(0.014,1.85,0.014),light(0xff6b54,0.48))
-      edge.position.set(Math.sin(i*Math.PI/4),0,Math.cos(i*Math.PI/4))
-      column.add(edge)
-    }
-    scene.add(column)
-    return column
-  })
-  const updateCloud = trajectories(scene,sim)
-  const s = sim.state
-  const trailGeometry = new T.BufferGeometry()
-  const trail = new T.BufferAttribute(new Float32Array(150*3),3).setUsage(T.DynamicDrawUsage)
-  const fade = new T.BufferAttribute(new Float32Array(150*4),4)
-  for (let i = 0; i < 150; i++) fade.setXYZW(i,0.15,0.95,0.9,i/150)
-  trailGeometry.setAttribute("position",trail)
-  trailGeometry.setAttribute("color",fade)
-  const trace = new T.Line(trailGeometry,new T.LineBasicMaterial({ vertexColors: true, transparent: true }))
-  trace.frustumCulled = false
-  scene.add(trace)
-
-  const ray = new T.Raycaster()
-  const pointer = new T.Vector2()
-  const ground = new T.Plane(new T.Vector3(0,1,0),0)
-  const hit = new T.Vector3()
-  const start = new T.Vector2()
-  const offset = new T.Vector3()
-  let dragging = -1
-  function cast(e: PointerEvent) {
-    pointer.set(e.clientX/canvas.clientWidth*2-1,1-e.clientY/canvas.clientHeight*2)
-    ray.setFromCamera(pointer,camera)
-    return ray.ray.intersectPlane(ground,hit)
-  }
-  canvas.addEventListener("pointerdown", e => {
-    if (courseState.mode !== "Target" || e.button !== 0) return
-    start.set(e.clientX,e.clientY)
-    ground.constant = 0
-    cast(e)
-    const picked = ray.intersectObjects(pillars,false)[0]
-    if (picked) {
-      dragging = pillars.indexOf(picked.object as typeof pillars[number])
-      ground.constant = -picked.point.y
-      offset.subVectors(picked.object.position,picked.point)
-      orbit.enabled = false
-      e.stopImmediatePropagation()
-    }
+  const limit=(v:number)=>Math.max(-10,Math.min(10,v))
+  canvas.onpointerdown=e=>{
+    startX=e.clientX
+    startY=e.clientY
     canvas.setPointerCapture(e.pointerId)
-  },true)
-  canvas.addEventListener("pointermove", e => {
-    if (dragging < 0 || !cast(e)) return
-    hit.add(offset)
-    const j = 32+8*dragging
-    s[j] = T.MathUtils.clamp(hit.x,-10,10)
-    s[j+2] = T.MathUtils.clamp(hit.z,-10,10)
-  })
-  let follow = true
-  canvas.addEventListener("pointerup", e => {
-    if (courseState.mode === "Target" && e.button === 0 && dragging < 0 && Math.hypot(e.clientX-start.x,e.clientY-start.y)<5 && cast(e)) {
-      sim.target(T.MathUtils.clamp(hit.x,-10,10),1.5,T.MathUtils.clamp(hit.z,-10,10))
+    if (scene.mode!=="Target") return
+    let nearest=Infinity
+    for (let j=32;j<32+s[20]*8;j+=8) {
+      for(let h=0;h<=4.8;h+=.08) {
+        const p=cast(e,h)
+        if (!p || Math.hypot(p[0]-s[j],p[1]-s[j+2])>s[j+3]) continue
+        const d=Math.hypot(camera[0]-p[0],camera[2]-p[1],camera[1]-h)
+        if(d<nearest) {
+          nearest=d
+          drag=j
+          dx=s[j]-p[0]
+          dz=s[j+2]-p[1]
+          plane=h
+        }
+      }
     }
-  })
-  canvas.addEventListener("lostpointercapture",() => {
-    dragging = -1
-    orbit.enabled = !follow
-  })
-  const heading = new T.Vector3()
-  const direction = new T.Vector3()
-  const dest = new T.Vector3()
-  const focus = new T.Vector3()
-  const look = new T.Vector3()
-  function reset() {
-    for (let i = 0; i < trail.count; i++) trail.setXYZ(i,s[0],s[1],s[2])
-    heading.set(s[17]-s[0],0,s[19]-s[2]).normalize()
-    look.set(s[0],s[1],s[2])
-    camera.position.set(s[0]-heading.x*5-heading.z*3,s[1]+3,s[2]-heading.z*5+heading.x*3)
-    orbit.target.copy(look)
   }
+  canvas.onpointermove=e=>{
+    if(!canvas.hasPointerCapture(e.pointerId)) return
+    if(drag>=0) {
+      const p=cast(e,plane)
+      if(p) {s[drag]=limit(p[0]+dx); s[drag+2]=limit(p[1]+dz)}
+    } else if(!follow) {
+      yaw-=e.movementX*.006
+      pitch=Math.max(.08,Math.min(1.5,pitch+e.movementY*.006))
+    }
+  }
+  canvas.onpointerup=e=>{
+    if(scene.mode==="Target" && drag<0 && Math.hypot(startX-e.clientX,startY-e.clientY)<5) {
+      const p=cast(e,0)
+      if(p) sim.target(limit(p[0]),1.5,limit(p[1]))
+    }
+  }
+  canvas.onlostpointercapture=()=>{drag=-1}
+  canvas.onwheel=e=>{
+    if(!follow) distance=Math.max(2,Math.min(28,distance*Math.exp(e.deltaY*.001)))
+  }
+  let reset=true
   return {
-    reset,
-    toggle() {
-      follow = !follow
-      orbit.enabled = !follow
-      orbit.target.copy(look)
+    reset(){ reset=true; cx=cz=0 },
+    toggle(){
+      follow=!follow
+      yaw=camera[3]
+      if(scene.mode==="Target") {cx=s[0]; cz=s[2]}
       return follow
     },
-    sample(solved: boolean) {
-      trail.array.copyWithin(0,3)
-      trail.setXYZ(trail.count-1,s[0],s[1],s[2])
-      trail.needsUpdate = true
-      if (solved) updateCloud()
-    },
-    draw(dt: number) {
-      body.position.fromArray(s)
-      body.quaternion.set(s[7],s[8],s[9],s[6])
-      for (let i = 0; i < 4; i++) {
-        const { disc,plume } = rotors[i]
-        disc.rotation.z += dt*(i%2 ? -1 : 1)*s[13+i]*16
-        plume.scale.y = s[13+i]*0.14
+    draw(dt:number) {
+      const ratio=Math.min(devicePixelRatio,1.5)
+      const w=Math.round(canvas.clientWidth*ratio),h=Math.round(canvas.clientHeight*ratio)
+      if(canvas.width!==w || canvas.height!==h) {canvas.width=w;canvas.height=h}
+      if(!follow) {
+        camera[0]=cx-distance*Math.sin(yaw)*Math.cos(pitch)
+        camera[1]=1.5+distance*Math.sin(pitch)
+        camera[2]=cz-distance*Math.cos(yaw)*Math.cos(pitch)
+        camera[3]=yaw
+        camera[4]=pitch
       }
-      shadow.position.set(s[0],0.02,s[2])
-      drop.position.set(s[0],s[1]/2,s[2])
-      drop.scale.y = s[1]
-      goal.visible = courseState.mode === "Target"
-      goal.position.fromArray(s,17)
-      goal.rotation.y += dt
-      for (let i = 0; i < pillars.length; i++) {
-        const j = 32+i*8
-        pillars[i].position.fromArray(s,j)
-        pillars[i].scale.set(s[j+3],s[j+7],s[j+3])
-        rings[i].visible = !goal.visible
-        rings[i].material.color.setHex(i === (courseState.passed+1)%gates.length ? amber : cyan)
-      }
-      if (follow && dragging < 0) {
-        direction.set(s[17]-s[0],0,s[19]-s[2])
-        if (direction.lengthSq() > 0.3) {
-          const turn = Math.atan2(heading.x*direction.z-heading.z*direction.x,heading.dot(direction))
-          const angle = Math.atan2(heading.z,heading.x) + turn*(1-Math.exp(-dt*3))
-          heading.set(Math.cos(angle),0,Math.sin(angle))
-        }
-        const zoom = camera.aspect < 1 ? 1.45 : 1
-        dest.set(-heading.x*4.1-heading.z*3.4,2.65,-heading.z*4.1+heading.x*3.4)
-        dest.multiplyScalar(zoom).add(body.position)
-        camera.position.lerp(dest,1-Math.exp(-dt*5))
-        focus.copy(body.position).addScaledVector(heading,1.65)
-        look.lerp(focus,1-Math.exp(-dt*9))
-        camera.lookAt(look)
-      } else if (orbit.enabled) orbit.update()
-      renderer.render(scene,camera)
+      const active=scene.mode==="Target"?-1:(scene.passed+1)%gates.length
+      const count=sim.frame(reset?0:dt,w/h,active,follow && drag<0)
+      reset=false
+      gl.uniform1i(chase,Number(follow))
+      gl.uniform3f(eye,camera[0],camera[1],camera[2])
+      gl.uniform3f(lens,camera[3],camera[4],w/h)
+      gl.uniform3f(drone,s[0],s[1],s[2])
+      gl.uniform4f(q,s[7],s[8],s[9],s[6])
+      gl.bufferData(gl.ARRAY_BUFFER,sim.vertices,gl.DYNAMIC_DRAW,0,count*4)
+      gl.bindTexture(gl.TEXTURE_2D,null)
+      gl.bindFramebuffer(gl.FRAMEBUFFER,buffer)
+      gl.viewport(0,0,size,size)
+      gl.uniform1i(shadowPass,1)
+      gl.clear(gl.DEPTH_BUFFER_BIT)
+      gl.drawArrays(gl.TRIANGLES,0,count)
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null)
+      gl.bindTexture(gl.TEXTURE_2D,depth)
+      gl.viewport(0,0,w,h)
+      gl.uniform1i(shadowPass,0)
+      gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
+      gl.enable(gl.BLEND)
+      gl.drawArrays(gl.TRIANGLES,0,count)
+      gl.bufferData(gl.ARRAY_BUFFER,sim.lines,gl.DYNAMIC_DRAW)
+      gl.depthMask(false)
+      gl.drawElements(gl.LINES,indices.length,gl.UNSIGNED_SHORT,0)
+      gl.drawArrays(gl.LINE_STRIP,129*32,96)
+      gl.depthMask(true)
+      gl.disable(gl.BLEND)
     },
   }
 }

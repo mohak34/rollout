@@ -14,9 +14,9 @@ async function start() {
   const binary = await response.arrayBuffer()
   const sim = await flight(binary)
   const s = sim.state
+  element("time").title = "MPPI solve time · " + (binary.byteLength/1024).toFixed(1) + " KiB Wasm"
   const scene = course(sim)
   const view = display(canvas,sim,scene)
-  element("size").textContent = (binary.byteLength/1024).toFixed(1) + " KiB"
   let count: Samples = 512
   let tick = 0, elapsed = 0, solves = 0, pending = 0
   function reset(mode: Mode) {
@@ -32,7 +32,7 @@ async function start() {
   element("gust").onclick = () => gust(sim)
   element("camera").onclick = () => {
     const follow = view.toggle()
-    element("camera").textContent = follow ? "Camera · Follow" : "Camera · Orbit"
+    element("camera").textContent = follow ? "Follow" : "Orbit"
   }
   select.onchange = () => {
     count = select.value === "128" ? 128 : select.value === "256" ? 256 : 512
@@ -59,7 +59,6 @@ async function start() {
         elapsed += performance.now()-start
         if (++solves >= 6 || tick === 0) {
           const ms = elapsed/solves
-          element("plan").textContent = count + " × 32 steps"
           element("time").textContent = ms.toFixed(2) + " ms"
           element("rate").textContent = ms > 0 ? (s[23]/ms/1000).toFixed(1) + " M steps/s" : "—"
           element("speed").textContent = Math.hypot(s[3],s[4],s[5]).toFixed(1) + " m/s"
@@ -67,7 +66,6 @@ async function start() {
         }
       }
       sim.step()
-      if (tick%5 === 0) view.sample(solve)
       tick++
       pending -= 0.004
     }

@@ -1,48 +1,34 @@
-:root {
-  background: #080b10;
-  color: #f3f9ff;
-  color-scheme: dark;
-  font: 13px system-ui, sans-serif;
-  --cyan: #65f6e7;
-  --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+:root { color-scheme:dark; font:14px system-ui,sans-serif; color:white; background:#101010; --accent:#ff864e }
+* {box-sizing:border-box}
+body {margin:0; height:100dvh; display:grid; grid-template-rows:minmax(0,1fr) auto; overflow:hidden}
+canvas {display:block; width:100%; height:100%; touch-action:none}
+header {position:fixed; top:0; left:0; padding:3vw; pointer-events:none; text-shadow:0 1px 5px #0009; background:radial-gradient(ellipse at top left,#080604c9,transparent 72%); width:max(440px,42vw); height:280px}
+h1 {display:flex; align-items:center; gap:.45em; margin:0; font-size:clamp(22px,2.3vw,38px); letter-spacing:-.055em}
+h1::before {content:""; width:.74em; height:.74em; transform:skew(-23deg); background:repeating-linear-gradient(90deg,var(--accent) 0 24%,transparent 24% 38%)}
+p,output {font:clamp(12px,1.1vw,16px) ui-monospace,monospace}
+p {margin:.4em 0 1.6em}
+#speed {font-size:clamp(16px,1.5vw,22px)}
+footer {position:relative;padding-bottom:env(safe-area-inset-bottom)}
+nav,#modes {display:flex;align-items:center;gap:clamp(12px,2vw,36px)}
+nav {padding:0 3vw;height:clamp(56px,6vw,76px)}
+button,select {height:100%; background:#101010; border:0; color:inherit; padding:0; font:550 clamp(13px,1.2vw,17px) system-ui; cursor:pointer}
+#modes {height:100%}
+button[aria-pressed=true] {color:var(--accent);box-shadow:inset 0 -3px var(--accent)}
+button:hover,select:hover {color:var(--accent)}
+.stats {margin:auto; color:#ddd}
+#hint:not(:empty) {position:absolute;bottom:calc(100% + 12px);width:max-content;max-width:95%;left:50%;transform:translateX(-50%);background:#171514d9;padding:6px 12px;border-radius:4px;pointer-events:none}
+:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
+@media(max-width:850px){
+.stats {position:fixed; right:12px;top:18px;background:#12100eba;padding:6px}
+select {margin-right:auto}
 }
-* { box-sizing: border-box }
-body { margin: 0; overflow: hidden }
-canvas { display: block; width: 100vw; height: 100dvh; touch-action: none }
-header, aside, footer { position: fixed; pointer-events: none; text-shadow: 0 1px 5px #000 }
-header, aside { top: clamp(16px, 4vh, 44px) }
-header { left: 3vw }
-h1 { display: flex; align-items: center; gap: 12px; font-size: 23px; font-weight: 800; letter-spacing: -.6px; margin: 0 }
-svg, p { color: var(--cyan) }
-p { font: 12px var(--mono); margin: 10px 0 20px; letter-spacing: .65px }
-dl { display: grid; grid-template-columns: auto auto; gap: 6px 18px; margin: 0; font: 13px var(--mono) }
-dt, aside { color: #afbdcc }
-dd { margin: 0; font-variant-numeric: tabular-nums }
-aside { right: 3vw; display: grid; gap: 7px; font: 12px var(--mono) }
-span::before { content: ""; display: inline-block; width: 22px; height: 2px; margin: 0 9px 4px 0; background: #efffff }
-span:nth-child(2)::before { background: #23dedd }
-span:last-child::before { background: #fc5861 }
-footer { bottom: max(4vh,env(safe-area-inset-bottom)); width: 100%; display: grid; justify-items: center; gap: 12px }
-#hint { color: #d8e5ef; text-align: center }
-nav, #modes { display: flex; align-items: center; gap: 3px }
-nav { pointer-events: auto; background: #101720f2; border: 1px solid #35414f; padding: 6px; border-radius: 32px; box-shadow: 0 8px 40px #0008 }
-button, select { padding: 0 15px; height: 40px; color: #e2eaf5; font: 550 13px system-ui; border: none; border-radius: 22px; background: transparent; cursor: pointer }
-select { background: #212b37; padding: 0 8px; margin: 0 6px }
-button:hover { background: #293646 }
-button[aria-pressed=true] { background: var(--cyan); color: #081317 }
-kbd { color: #9eafc5; font: 11px var(--mono); margin-left: 5px }
-:focus-visible { outline: 2px solid #ffbd6d; outline-offset: -2px }
-@media (max-width: 730px) {
-  header { left: 16px }
-  h1 { font-size: 17px; gap: 7px }
-  svg { width: 23px }
-  p { font-size: 10px; margin: 4px 0 12px }
-  dl { font-size: 11px; gap: 3px 10px }
-  aside { font-size: 10px }
-  span::before { width: 12px; margin-right: 5px }
-  nav { flex-wrap: wrap; justify-content: center; width: min(95vw, 360px); border-radius: 22px }
-  button, select { font-size: 12px; padding: 0 10px }
-  kbd { display: none }
-  footer { bottom: 12px }
-  #hint { font-size: 12px }
+@media(max-width:580px){
+header {padding:18px}
+nav {height:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:0}
+#modes {grid-column:1/3;justify-content:space-around}
+button,select {height:44px;margin:auto}
+#gust {grid-column:1}
+.stats {top:14px}
+#rate {display:none}
+.stats {font-size:0}
 }

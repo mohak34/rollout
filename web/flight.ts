@@ -7,6 +7,7 @@ type Quad = WebAssembly.Exports & {
   set_target(ptr: number, length: number, x: number, y: number, z: number): void
   disturb(ptr: number, length: number, x: number, y: number, z: number): void
   solve(ptr: number, length: number, count: Samples): void
+  frame(ptr: number, length: number, dt: number, aspect: number, active: number, follow: number): number
   step(ptr: number, length: number): void
 }
 
@@ -14,7 +15,7 @@ export async function flight(binary: ArrayBuffer) {
   const { instance } = await WebAssembly.instantiate(binary)
   const api = instance.exports as Quad
   api.__wasm_call_ctors?.()
-  const n = 62912
+  const n = 160000
   const ptr = api.blood_alloc(n * 4, 16) >>> 0
   if (!ptr) throw new Error("Cannot allocate flight state")
   const reset = () => api.reset(ptr, n)
@@ -22,6 +23,10 @@ export async function flight(binary: ArrayBuffer) {
   const state = new Float32Array(api.memory.buffer, ptr, n)
   return {
     reset, state,
+    vertices: state.subarray(63100,140000),
+    lines: state.subarray(140000,156896),
+    camera: state.subarray(62919,62924),
+    frame: (dt: number, aspect: number, active: number, follow: boolean) => api.frame(ptr,n,dt,aspect,active,Number(follow)),
     optimal: state.subarray(224, 320),
     paths: state.subarray(320, 12608),
     costs: state.subarray(12608, 12736),

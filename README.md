@@ -1,6 +1,6 @@
 # Blood Quad
 
-A six-degree-of-freedom quadrotor with a model predictive path integral (MPPI) controller. Blood 0.0.22 compiles the plant and optimizer to WebAssembly. Three.js draws the actual sampled trajectories and the prediction from the weighted control sequence.
+A six-degree-of-freedom quadrotor with a model predictive path integral (MPPI) controller. Blood 0.0.22 compiles the plant and optimizer to WebAssembly. Blood also generates the concrete hall, drone mesh, chase camera and path buffers. A small TypeScript bridge sends those buffers to WebGL 2 for lighting, shadows and drawing. There is no third-party rendering engine.
 
 ## Build and verify
 
@@ -31,4 +31,4 @@ The 1 kg rigid body integrates quaternion attitude, body rates, thrust, gravity 
 
 Every 40 ms, one single-threaded Wasm call samples 128, 256 or 512 candidate control sequences with xorshift noise. Each predicts 32 steps using a reduced translation model with thrust lag. Costs include tracking, gate alignment, velocity, actuator effort, smoothness, arena limits and clearance from up to 12 moving cylinders or spheres. The solver weights samples by exp(-(cost - minimum) / 14), applies the first weighted command and shifts the rest for the next solve. Avoidance is a cost penalty and cannot guarantee safety if a pillar is dragged onto the drone.
 
-The renderer reads 128 paths, normalized costs and the weighted plan from persistent views into Wasm memory. Red paths predict collisions. The white line shows the weighted plan. The moving obstacles use constant-velocity prediction over the 1.28-second horizon.
+The renderer reads 128 paths and the weighted plan from persistent views into Wasm memory. Red paths predict collisions. The white line shows the weighted plan. The moving obstacles use constant-velocity prediction over the 1.28-second horizon.

@@ -9,26 +9,18 @@
 <body>
   <canvas tabindex="0" aria-label="3D flight arena. In Target mode click the floor or drag a pillar. Space applies a gust."></canvas>
   <header>
-    <h1><svg width="32" height="28" viewBox="0 0 32 28" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M5 4l22 20M5 24L27 4"/><circle cx="5" cy="5" r="3.5"/><circle cx="27" cy="5" r="3.5"/><circle cx="5" cy="23" r="3.5"/><circle cx="27" cy="23" r="3.5"/></svg>BLOOD-QUAD</h1>
-    <p>6-DoF MPPI · BLOOD → WASM</p>
-    <dl>
-      <dt>Plan</dt><dd id="plan"></dd>
-      <dt>Solve</dt><dd id="time"></dd>
-      <dt>Throughput</dt><dd id="rate"></dd>
-      <dt>Wasm</dt><dd id="size"></dd>
-      <dt>Speed</dt><dd id="speed"></dd>
-    </dl>
+    <h1>Blood Quad</h1><p>6-DoF MPPI · Blood → Wasm</p><output id="speed"></output>
   </header>
-  <aside><span>Optimal</span><span>Candidate</span><span>Collision</span></aside>
   <footer>
     <div id="hint" role="status">Loading flight module…</div>
     <nav aria-label="Simulation">
       <div id="modes">
         <button aria-pressed="true">Slalom</button><button>Moving</button><button>Target</button>
       </div>
-      <select aria-label="Rollouts per solve"><option>128</option><option>256</option><option selected>512</option></select>
-      <button id="gust">Gust <kbd>Space</kbd></button>
-      <button id="camera">Camera · Follow</button>
+      <select aria-label="Rollouts per solve"><option value="128">128 × 32</option><option value="256">256 × 32</option><option value="512" selected>512 × 32</option></select>
+      <div class="stats"><output id="time"></output> · <output id="rate"></output></div>
+      <button id="gust">Gust</button>
+      <button id="camera">Follow</button>
       <button id="reset">Reset</button>
     </nav>
   </footer>

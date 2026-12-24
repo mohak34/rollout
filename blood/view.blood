@@ -1,0 +1,175 @@
+namespace quad
+
+// Draw list starts at 63100, with four floats per vertex (xyz, material).
+// Local coordinates are rotated about Y at the current drawing origin.
+fn origin(mut s: [f32], x: f32,y: f32,z: f32,angle: f32) {
+    s[62913] = x
+    s[62914] = y
+    s[62915] = z
+    s[62916] = angle.cos()
+    s[62917] = angle.sin()
+}
+
+fn vertex(mut s: [f32], x: f32,y: f32,z: f32,m: f32) {
+    let i = s[62912].to_u32()
+    s[i] = s[62913]+s[62916]*x+s[62917]*z
+    s[i+1] = s[62914]+y
+    s[i+2] = s[62915]+s[62916]*z-s[62917]*x
+    s[i+3] = m
+    s[62912] = s[62912]+4.0
+}
+
+// A four-sided prism is a box. Higher segment counts form the columns,
+// motor bells and propeller discs.
+fn prism(mut s: [f32], x:f32,y:f32,z:f32,w:f32,h:f32,d:f32,m:f32,n:u32) {
+    let radius = if n == 4 { 0.70710678f32 } else { 0.5f32 }
+    let a = y-h*0.5
+    let b = y+h*0.5
+    let u = 0.0f32
+    let v = 0.0f32
+    for i in 0..(n+1) {
+        let t = (i.to_f32()+0.5)*6.2831853/n.to_f32()
+        let p = x + radius*w*t.cos()
+        let q = z + radius*d*t.sin()
+        if i > 0 {
+            vertex(mut s,u,a,v,m)
+            vertex(mut s,p,a,q,m)
+            vertex(mut s,p,b,q,m)
+            vertex(mut s,u,a,v,m)
+            vertex(mut s,u,b,v,m)
+            vertex(mut s,p,b,q,m)
+            for side in 0..2 {
+                let k = if side == 0 { a } else { b }
+                vertex(mut s,x,k,z,m)
+                vertex(mut s,u,k,v,m)
+                vertex(mut s,p,k,q,m)
+            }
+        }
+        u = p
+        v = q
+    }
+}
+
+fn gate(mut s:[f32], m:f32) {
+    // Sweep a rectangular section around a rounded square.
+    for i in 0..36u32 {
+        let j = (i+1)%36
+        let a = (i/9).to_f32()*1.5707963+(i%9).to_f32()*0.19634954
+        let b = (j/9).to_f32()*1.5707963+(j%9).to_f32()*0.19634954
+        for face in 0..4u32 {
+            for k in 0..6u32 {
+                let end = k == 1 || k == 2 || k == 5
+                let corner = (face + if k == 2 || k >= 4 { 1 } else { 0 })%4
+                let index = if end { j } else { i }
+                let angle = if end { b } else { a }
+                let r = if corner < 2 { 0.45f32 } else { 0.23f32 }
+                let x = if index >= 9 && index < 27 { -0.97f32 } else { 0.97f32 }
+                let y = if index >= 18 { -0.97f32 } else { 0.97f32 }
+                let z = if corner == 0 || corner == 3 { -0.13f32 } else { 0.13f32 }
+                vertex(mut s,x+r*angle.cos(),y+r*angle.sin(),z,m)
+            }
+        }
+    }
+}
+
+fn hall(mut s:[f32]) {
+    origin(mut s,0.0,0.0,0.0,0.0)
+    prism(mut s,0.0,-0.1,0.0,34.0,0.2,34.0,1.0,4)
+    for i in 0..4u32 {
+        origin(mut s,0.0,0.0,0.0,i.to_f32()*1.5707963)
+        prism(mut s,0.0,4.5,-16.0,32.0,9.0,0.6,2.0,4)
+        for j in 0..9u32 {
+            let x = j.to_f32()*4.0-16.0
+            prism(mut s,x,4.5,-15.45,0.68,9.0,0.76,2.0,4)
+            prism(mut s,x,0.35,-15.0,3.96,0.7,0.48,3.0,4)
+            if i == 0 { prism(mut s,x,8.8,0.0,1.6,0.6,32.0,8.0,4) }
+        }
+    }
+}
+
+fn aircraft(mut s:[f32]) {
+    origin(mut s,0.0,0.0,0.0,0.0)
+    prism(mut s,0.0,0.0,0.0,0.17,0.09,0.32,11.0,4)
+    prism(mut s,0.0,0.033,0.0,0.19,0.046,0.34,12.0,4)
+    prism(mut s,0.0,0.097,0.0,0.115,0.085,0.22,11.0,4)
+    prism(mut s,0.0,0.097,0.0,0.12,0.092,0.05,14.0,4)
+    prism(mut s,0.0,0.01,-0.182,0.095,0.085,0.032,11.0,4)
+    prism(mut s,0.0,0.0,0.173,0.14,0.038,0.018,11.0,4)
+    prism(mut s,0.0,0.115,0.136,0.009,0.21,0.009,11.0,4)
+    prism(mut s,0.0,0.217,0.136,0.024,0.045,0.024,11.0,8)
+    prism(mut s,0.0,0.0,0.185,0.115,0.021,0.012,13.0,4)
+    for i in 0..4u32 {
+        let angle = 0.7853982+i.to_f32()*1.5707963
+        origin(mut s,0.0,0.0,0.0,angle)
+        prism(mut s,0.13,0.0,0.0,0.27,0.031,0.046,11.0,4)
+        let x = 0.255*angle.cos()
+        let z = -0.255*angle.sin()
+        origin(mut s,x,0.0,z,s[62924+i])
+        prism(mut s,0.0,0.012,0.0,0.083,0.09,0.083,11.0,16)
+        prism(mut s,0.0,0.037,0.0,0.085,0.009,0.085,14.0,16)
+        prism(mut s,0.0,0.072,0.0,0.032,0.03,0.032,11.0,12)
+        prism(mut s,0.0,-0.035,0.0,0.073,0.01,0.073,14.0,16)
+        let wash = s[13+i]*0.046
+        prism(mut s,0.0,-0.042-wash*0.5,0.0,0.13,wash,0.13,17.0,12)
+        prism(mut s,0.0,0.062,0.0,0.28,0.002,0.023,15.0,4)
+        prism(mut s,0.0,0.065,0.0,0.29,0.001,0.29,16.0,24)
+    }
+}
+
+@export("frame")
+pub fn frame(mut s:[f32], dt:f32, aspect:f32, active:i32, follow:i32) -> u32 {
+    if follow != 0 {
+        let dx = s[17]-s[0]
+        let dz = s[19]-s[2]
+        let angle = std.f32.atan2(dx,dz)
+        let delta = angle-s[62918]
+        if dt == 0.0 { s[62918] = angle }
+        if dx*dx+dz*dz > 0.2 {
+            s[62918] = s[62918]+std.f32.atan2(delta.sin(),delta.cos())*(1.0-(-4.0*dt).exp())
+        }
+        let yaw = s[62918]
+        let zoom = (1.18/aspect).clamp(0.84,3.2)
+        s[62919] = s[0] - zoom*(1.48*yaw.sin()+1.08*yaw.cos())
+        s[62920] = s[1] + 0.74*zoom
+        s[62921] = s[2] - zoom*(1.48*yaw.cos()-1.08*yaw.sin())
+        s[62922] = yaw+0.63-0.32*aspect.clamp(0.18,1.0)
+        s[62923] = 0.15
+    }
+    s[62912] = 63100.0
+    hall(mut s)
+    for i in 0..6u32 {
+        let j = 32+8*i
+        origin(mut s,s[j],s[j+1],s[j+2],0.0)
+        prism(mut s,0.0,0.0,0.0,2.0*s[j+3],2.0*s[j+7],2.0*s[j+3],4.0,48)
+        if active >= 0 {
+            let g = 62940+4*i
+            if follow != 0 && (i+1)%6 == active.to_u32() { continue }
+            origin(mut s,s[g],s[g+1],s[g+2],s[g+3])
+            gate(mut s,if i.to_i32() == active { 5.0 } else { 6.0 })
+        }
+    }
+    if active < 0 {
+        origin(mut s,s[17],s[18],s[19],0.0)
+        prism(mut s,0.0,0.0,0.0,0.22,0.22,0.22,7.0,8)
+    }
+    for i in 0..4u32 { s[62924+i] = s[62924+i]+dt*s[13+i]*15.0 }
+    aircraft(mut s)
+    for i in 0..129u32 {
+        let src = if i == 128 { 224 } else { 320+96*i }
+        let m = if i == 128 { -2.0f32 } else { -0.15-1.05*s[12608+i] }
+        for j in 0..32u32 {
+            let dest = 140000+i*128+j*4
+            for k in 0..3u32 { s[dest+k] = s[src+j*3+k] }
+            s[dest+3] = m
+        }
+    }
+    // History follows the prediction strips in the line buffer.
+    for i in 0..96u32 {
+        let j = 156512+4*i
+        for k in 0..3u32 {
+            s[j+k] = if dt == 0.0 || i == 95 { s[k] } else { s[j+4+k] }
+        }
+        s[j+3] = -3.0-i.to_f32()/96.0
+    }
+    (s[62912].to_u32()-63100)/4
+}

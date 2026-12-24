@@ -8,6 +8,10 @@ export const gates = [
 
 export function course(sim: Flight) {
   const s = sim.state
+  gates.forEach(([x,y,z],i) => {
+    const [px,,pz] = gates[(i+gates.length-1)%gates.length]
+    s.set([x,y,z,Math.atan2(x-px,z-pz)],62940+4*i)
+  })
   let mode: Mode = "Slalom", tick = 0, passed = 0
   function aim() {
     const [x,y,z] = gates[(passed+1) % gates.length]
@@ -72,6 +76,10 @@ export function course(sim: Flight) {
 // leaves the vehicle enough room to brake.
 export function gust(sim: Flight) {
   const s = sim.state
+  gates.forEach(([x,y,z],i) => {
+    const [px,,pz] = gates[(i+gates.length-1)%gates.length]
+    s.set([x,y,z,Math.atan2(x-px,z-pz)],62940+4*i)
+  })
   let dx = 1, dz = 0, nearest = Infinity
   for (let i = 0; i < s[20]; i++) {
     const j = 32 + 8*i
