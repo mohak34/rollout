@@ -1,0 +1,162 @@
+namespace quad
+
+// The airframe is built once in local coordinates. The GPU rotates the
+// swept blades around each hub and transforms the mesh by the flight pose.
+@derive(Copy)
+struct Point { x:f32, y:f32, z:f32 }
+
+@derive(Copy)
+struct Skin { p:Point, n:Point }
+
+fn emit_skin(mut out:[f32], mut cursor:u32, v:Skin, material:f32) {
+    out[cursor] = v.p.x
+    out[cursor+1] = v.p.y
+    out[cursor+2] = v.p.z
+    out[cursor+3] = material
+    out[cursor+4] = v.n.x
+    out[cursor+5] = v.n.y
+    out[cursor+6] = v.n.z
+    cursor = cursor+7
+}
+
+fn panel(mut out:[f32], mut cursor:u32, a:Skin,b:Skin,c:Skin,d:Skin, material:f32) {
+    emit_skin(mut out,mut cursor,a,material)
+    emit_skin(mut out,mut cursor,b,material)
+    emit_skin(mut out,mut cursor,c,material)
+    emit_skin(mut out,mut cursor,a,material)
+    emit_skin(mut out,mut cursor,c,material)
+    emit_skin(mut out,mut cursor,d,material)
+}
+
+fn signed_pow(x:f32,k:f32) -> f32 {
+    if x < 0.0 { -(-x).pow(k) } else { x.pow(k) }
+}
+
+// Superellipsoid sections give a rounded shoulder and a flatter belly.
+// The main shell narrows at the tail and dips down toward the light.
+fn pod(mut out:[f32], mut cursor:u32, x:f32,y:f32,z:f32,w:f32,h:f32,d:f32,k:f32,m:f32,steps:u32) {
+    let zero = Point { x:0.0,y:0.0,z:0.0 }
+    let row = [Skin { p:zero,n:zero }; 49]
+    for j in 0..(steps+1) {
+        let t = (j.to_f32()/steps.to_f32()-0.5)*3.14159265
+        let u = signed_pow(t.sin(),k)
+        let r = signed_pow(t.cos(),k)
+        let taper = if m == 20.0 { 1.0-0.12*u+0.10*(6.2831853*u+1.0).cos() } else { 1.0 }
+        let dip = if m == 20.0 { -0.018*u } else { 0.0 }
+        let prev = row[0]
+        let old = row[0]
+        for i in 0..(2*steps+1) {
+            let a = 3.14159265*i.to_f32()/steps.to_f32()
+            let p = Point { x:x+w*r*signed_pow(a.cos(),k)*taper, y:y+h*r*signed_pow(a.sin(),k)+dip, z:z+d*u }
+            let nr = signed_pow(t.cos(),2.0-k)
+            let n = Point { x:nr*signed_pow(a.cos(),2.0-k)/(w*taper), y:nr*signed_pow(a.sin(),2.0-k)/h, z:signed_pow(t.sin(),2.0-k)/d }
+            let v = Skin { p,n }
+            if i>0 && j>0 { panel(mut out,mut cursor,old,row[i],v,prev,m) }
+            old = row[i]
+            row[i] = v
+            prev = v
+        }
+    }
+}
+
+fn arm_point(x:f32,z:f32,side:f32,end:f32,t:f32,a:f32) -> Skin {
+    let dx = x-side*0.053
+    let dz = z-end*0.087
+    let len = (dx*dx+dz*dz).sqrt()
+    let r = 0.016+0.027*(1.0-t).pow(3.0)+0.006*t.pow(6.0)
+    let width = r*signed_pow(a.cos(),0.8)
+    let p = Point { x:x-(1.0-t)*dx-dz/len*width, y:-0.002+0.014*t-0.009*(3.14159265*t).sin()+r*0.79*signed_pow(a.sin(),0.82), z:z-(1.0-t)*dz+dx/len*width }
+    let n = Point { x:-dz/len*a.cos(),y:a.sin()/0.79,z:dx/len*a.cos() }
+    Skin { p,n }
+}
+
+fn motor_mesh(mut out:[f32],mut cursor:u32,x:f32,z:f32,side:f32,end:f32) {
+    for i in 0..24u32 {
+        let a = i.to_f32()*0.26179939
+        let b = (i+1).to_f32()*0.26179939
+        for j in 0..16u32 {
+            let t = j.to_f32()*0.06
+            let m = if j == 5 { 11.0f32 } else if j == 6 { 14.0f32 } else { 20.0f32 }
+            panel(mut out,mut cursor,arm_point(x,z,side,end,t,a),arm_point(x,z,side,end,t,b),
+                arm_point(x,z,side,end,t+0.06,b),arm_point(x,z,side,end,t+0.06,a),m)
+        }
+        let na = Point { x:a.cos(),y:0.0,z:a.sin() }
+        let nb = Point { x:b.cos(),y:0.0,z:b.sin() }
+        for j in 0..3u32 {
+            let levels = [0.018f32,0.025,0.044,0.048]
+            let m = if j == 0 { 11.0f32 } else if j == 1 { 18.0f32 } else { 14.0f32 }
+            let ax = x+0.032*na.x
+            let az = z+0.032*na.z
+            let bx = x+0.032*nb.x
+            let bz = z+0.032*nb.z
+            panel(mut out,mut cursor,
+                Skin {p:Point{x:ax,y:levels[j],z:az},n:na}, Skin {p:Point{x:bx,y:levels[j],z:bz},n:nb},
+                Skin {p:Point{x:bx,y:levels[j+1],z:bz},n:nb}, Skin {p:Point{x:ax,y:levels[j+1],z:az},n:na},m)
+        }
+    }
+    pod(mut out,mut cursor,x,0.007,z,0.035,0.021,0.035,0.78,21.0,12)
+    pod(mut out,mut cursor,x,0.048,z,0.032,0.005,0.032,0.96,11.0,8)
+    pod(mut out,mut cursor,x,0.058,z,0.016,0.013,0.016,0.94,11.0,8)
+    pod(mut out,mut cursor,x,0.071,z,0.006,0.002,0.006,0.9,18.0,6)
+}
+
+fn wash(angle:f32,t:f32) -> Skin {
+    let r = 0.067-0.025*t
+    let n = Point{x:angle.cos(),y:0.0,z:angle.sin()}
+    Skin { p:Point{x:r*n.x,y:-t,z:r*n.z},n }
+}
+
+fn blade(t:f32,edge:f32,angle:f32) -> Skin {
+    let r = 0.008+t*0.139
+    let w = edge*(0.013+0.018*(3.14159265*t).sin())+0.019*t*t
+    Skin { p:Point{x:r*angle.cos()-w*angle.sin(),y:0.066+0.004*edge+0.004*t*t,z:r*angle.sin()+w*angle.cos()},n:Point{x:0.0,y:1.0,z:0.0} }
+}
+
+// Four hub offsets (xz) precede the interleaved position, material and normal.
+@export("aircraft")
+pub fn aircraft(mut out:[f32]) -> u32 {
+    let cursor = 8u32
+    pod(mut out,mut cursor,0.0,0.012,0.0,0.083,0.061,0.207,0.67,20.0,24)
+    pod(mut out,mut cursor,0.0,-0.036,0.003,0.076,0.039,0.195,0.65,11.0,16)
+    pod(mut out,mut cursor,0.0,-0.004,0.206,0.054,0.019,0.009,0.62,11.0,10)
+    pod(mut out,mut cursor,0.0,-0.003,0.215,0.042,0.004,0.003,0.5,13.0,8)
+    pod(mut out,mut cursor,0.0,0.048,-0.057,0.057,0.041,0.125,0.78,11.0,16)
+    pod(mut out,mut cursor,0.0,0.086,-0.068,0.009,0.004,0.03,0.58,14.0,8)
+    for i in 0..4u32 {
+        let side = if i == 0 || i == 3 { 1.0f32 } else { -1.0f32 }
+        let end = if i<2 { 1.0f32 } else { -1.0f32 }
+        out[2*i] = side*(if i<2 { 0.232 } else { 0.181 })
+        out[2*i+1] = end*0.164
+        let x = out[2*i]
+        let z = out[2*i+1]
+        motor_mesh(mut out,mut cursor,x,z,side,end)
+    }
+    for side in [-1.0f32,1.0] {
+        for j in 0..4u32 {
+            let z = 0.012+0.011*j.to_f32()
+            let x = (1.0-0.12*z/0.207+0.1*(6.2831853*z/0.207+1.0).cos())*0.083-0.002
+            pod(mut out,mut cursor,side*x,0.016,z,0.003,0.016,0.0028,0.7,11.0,6)
+        }
+    }
+    for i in 0..4u32 {
+        for j in 0..3u32 {
+            for k in 0..5u32 {
+                let angle = 2.0943951*j.to_f32()+0.092*k.to_f32()
+                let m = (if k==0 { 30.0f32 } else { 40.0f32 })+i.to_f32()
+                for l in 0..10u32 {
+                    let t = l.to_f32()*0.1
+                    panel(mut out,mut cursor,blade(t,-0.5,angle),blade(t,0.5,angle),blade(t+0.1,0.5,angle),blade(t+0.1,-0.5,angle),m)
+                }
+            }
+        }
+    }
+    // Unit-length downwash scales with each motor in the vertex shader.
+    for i in 0..4u32 {
+        for j in 0..16u32 {
+            let a = j.to_f32()*0.39269908
+            let b = a+0.39269908
+            panel(mut out,mut cursor,wash(a,0.0),wash(b,0.0),wash(b,1.0),wash(a,1.0),50.0+i.to_f32())
+        }
+    }
+    (cursor-8)/7
+}

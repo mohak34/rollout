@@ -5,6 +5,9 @@ import { course, gates, gust, type Mode } from "./web/demo"
 const binary = await Bun.file(Bun.argv[2] ?? "web/public/quad.wasm").arrayBuffer()
 console.log("Wasm KiB", binary.byteLength / 1024)
 const sim = await flight(binary)
+assert(sim.aircraft.length > 0 && sim.aircraft.length % 21 === 0)
+assert(sim.aircraft.every(Number.isFinite))
+assert(sim.hubs.every(v => Number.isFinite(v) && Math.abs(v) > 0.1))
 const scene = course(sim)
 const s = sim.state
 let clearance = Infinity
@@ -61,6 +64,8 @@ function benchmark(mode: Mode, count: Samples) {
         const [x,y,z,yaw,pitch] = sim.camera
         const dx=s[0]-x, dz=s[2]-z
         const depth=(dx*Math.sin(yaw)+dz*Math.cos(yaw))*Math.cos(pitch)-(s[1]-y)*Math.sin(pitch)
+        const vertical = (s[1]-y)*Math.cos(pitch)+(dx*Math.sin(yaw)+dz*Math.cos(yaw))*Math.sin(pitch)
+        assert(2*Math.abs(vertical) < depth)
         assert(depth > 0 && Math.abs(2*(dz*Math.sin(yaw)-dx*Math.cos(yaw))) < aspect*depth)
       }
     }

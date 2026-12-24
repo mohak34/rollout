@@ -19,8 +19,7 @@ fn vertex(mut s: [f32], x: f32,y: f32,z: f32,m: f32) {
     s[62912] = s[62912]+4.0
 }
 
-// A four-sided prism is a box. Higher segment counts form the columns,
-// motor bells and propeller discs.
+// Four sides produce a box. Higher segment counts round the pillars.
 fn prism(mut s: [f32], x:f32,y:f32,z:f32,w:f32,h:f32,d:f32,m:f32,n:u32) {
     let radius = if n == 4 { 0.70710678f32 } else { 0.5f32 }
     let a = y-h*0.5
@@ -87,35 +86,6 @@ fn hall(mut s:[f32]) {
     }
 }
 
-fn aircraft(mut s:[f32]) {
-    origin(mut s,0.0,0.0,0.0,0.0)
-    prism(mut s,0.0,0.0,0.0,0.17,0.09,0.32,11.0,4)
-    prism(mut s,0.0,0.033,0.0,0.19,0.046,0.34,12.0,4)
-    prism(mut s,0.0,0.097,0.0,0.115,0.085,0.22,11.0,4)
-    prism(mut s,0.0,0.097,0.0,0.12,0.092,0.05,14.0,4)
-    prism(mut s,0.0,0.01,-0.182,0.095,0.085,0.032,11.0,4)
-    prism(mut s,0.0,0.0,0.173,0.14,0.038,0.018,11.0,4)
-    prism(mut s,0.0,0.115,0.136,0.009,0.21,0.009,11.0,4)
-    prism(mut s,0.0,0.217,0.136,0.024,0.045,0.024,11.0,8)
-    prism(mut s,0.0,0.0,0.185,0.115,0.021,0.012,13.0,4)
-    for i in 0..4u32 {
-        let angle = 0.7853982+i.to_f32()*1.5707963
-        origin(mut s,0.0,0.0,0.0,angle)
-        prism(mut s,0.13,0.0,0.0,0.27,0.031,0.046,11.0,4)
-        let x = 0.255*angle.cos()
-        let z = -0.255*angle.sin()
-        origin(mut s,x,0.0,z,s[62924+i])
-        prism(mut s,0.0,0.012,0.0,0.083,0.09,0.083,11.0,16)
-        prism(mut s,0.0,0.037,0.0,0.085,0.009,0.085,14.0,16)
-        prism(mut s,0.0,0.072,0.0,0.032,0.03,0.032,11.0,12)
-        prism(mut s,0.0,-0.035,0.0,0.073,0.01,0.073,14.0,16)
-        let wash = s[13+i]*0.046
-        prism(mut s,0.0,-0.042-wash*0.5,0.0,0.13,wash,0.13,17.0,12)
-        prism(mut s,0.0,0.062,0.0,0.28,0.002,0.023,15.0,4)
-        prism(mut s,0.0,0.065,0.0,0.29,0.001,0.29,16.0,24)
-    }
-}
-
 @export("frame")
 pub fn frame(mut s:[f32], dt:f32, aspect:f32, active:i32, follow:i32) -> u32 {
     if follow != 0 {
@@ -130,10 +100,10 @@ pub fn frame(mut s:[f32], dt:f32, aspect:f32, active:i32, follow:i32) -> u32 {
         let yaw = s[62918]
         let zoom = (1.18/aspect).clamp(0.84,3.2)
         s[62919] = s[0] - zoom*(1.48*yaw.sin()+1.08*yaw.cos())
-        s[62920] = s[1] + 0.74*zoom
+        s[62920] = s[1] + 1.03*zoom
         s[62921] = s[2] - zoom*(1.48*yaw.cos()-1.08*yaw.sin())
         s[62922] = yaw+0.63-0.32*aspect.clamp(0.18,1.0)
-        s[62923] = 0.15
+        s[62923] = 0.295
     }
     s[62912] = 63100.0
     hall(mut s)
@@ -152,8 +122,10 @@ pub fn frame(mut s:[f32], dt:f32, aspect:f32, active:i32, follow:i32) -> u32 {
         origin(mut s,s[17],s[18],s[19],0.0)
         prism(mut s,0.0,0.0,0.0,0.22,0.22,0.22,7.0,8)
     }
-    for i in 0..4u32 { s[62924+i] = s[62924+i]+dt*s[13+i]*15.0 }
-    aircraft(mut s)
+    for i in 0..4u32 {
+        let direction = if i%2 == 0 { 1.0f32 } else { -1.0f32 }
+        s[62924+i] = s[62924+i]+dt*s[13+i]*15.0*direction
+    }
     for i in 0..129u32 {
         let src = if i == 128 { 224 } else { 320+96*i }
         let m = if i == 128 { -2.0f32 } else { -0.15-1.05*s[12608+i] }
