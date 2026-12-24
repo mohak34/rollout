@@ -139,7 +139,7 @@ export function display(canvas: HTMLCanvasElement, sim: Flight, scene: ReturnTyp
       if(scene.mode==="Target") {cx=s[0]; cz=s[2]}
       return follow
     },
-    draw(dt:number) {
+    draw(dt:number, alpha:number) {
       const ratio=Math.min(devicePixelRatio,1.5)
       const w=Math.round(canvas.clientWidth*ratio),h=Math.round(canvas.clientHeight*ratio)
       if(canvas.width!==w || canvas.height!==h) {canvas.width=w;canvas.height=h}
@@ -151,13 +151,14 @@ export function display(canvas: HTMLCanvasElement, sim: Flight, scene: ReturnTyp
         camera[4]=pitch
       }
       const active=scene.mode==="Target"?-1:(scene.passed+1)%gates.length
-      const count=sim.frame(reset?0:dt,w/h,active,follow && drag<0)
+      const count=sim.frame(reset?0:dt,w/h,active,follow && drag<0,alpha)
       reset=false
       gl.uniform1i(chase,Number(follow))
       gl.uniform3f(eye,camera[0],camera[1],camera[2])
       gl.uniform3f(lens,camera[3],camera[4],w/h)
-      gl.uniform3f(drone,s[0],s[1],s[2])
-      gl.uniform4f(q,s[7],s[8],s[9],s[6])
+      const pose = sim.pose
+      gl.uniform3f(drone,pose[0],pose[1],pose[2])
+      gl.uniform4f(q,pose[7],pose[8],pose[9],pose[6])
       gl.uniform4fv(rotors,sim.angles)
       gl.uniform4f(thrust,s[13],s[14],s[15],s[16])
       gl.bufferData(gl.ARRAY_BUFFER,sim.vertices,gl.DYNAMIC_DRAW,0,count*4)

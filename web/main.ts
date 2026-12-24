@@ -18,12 +18,13 @@ async function start() {
   const scene = course(sim)
   const view = display(canvas,sim,scene)
   let count: Samples = 512
+  const stepSeconds = 1/250
   let tick = 0, elapsed = 0, solves = 0, pending = 0
   function reset(mode: Mode) {
     scene.reset(mode)
     view.reset()
     tick = elapsed = solves = 0
-    pending = 0.004
+    pending = stepSeconds
     for (const button of modes) button.setAttribute("aria-pressed",String(button.textContent === mode))
     hint.textContent = mode === "Target" ? "Click the floor to aim · Drag a pillar to reroute" : ""
   }
@@ -50,7 +51,7 @@ async function start() {
     const dt = Math.max(0,Math.min(0.1,(now-previous)/1000))
     previous = now
     pending += dt
-    while (pending >= 0.004) {
+    while (pending >= stepSeconds) {
       const solve = tick%10 === 0
       if (solve) {
         scene.update()
@@ -67,9 +68,9 @@ async function start() {
       }
       sim.step()
       tick++
-      pending -= 0.004
+      pending -= stepSeconds
     }
-    view.draw(dt)
+    view.draw(dt,pending/stepSeconds)
     requestAnimationFrame(frame)
   }
   requestAnimationFrame(frame)

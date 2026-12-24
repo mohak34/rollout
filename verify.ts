@@ -80,3 +80,36 @@ benchmark("Slalom",128)
 benchmark("Slalom",256)
 benchmark("Slalom",512)
 benchmark("Moving",256)
+
+// Replay the default recording at 60 Hz, including fractional physics ticks.
+scene.reset("Slalom")
+let tick = 0, peakRate = 0, peakPan = 0, backward = 0
+let previousYaw = 0
+for (let frame = 0; frame < 15*60; frame++) {
+  const time = 1 + frame*250/60
+  while (tick < Math.floor(time)) {
+    if (tick%10 === 0) {
+      scene.update()
+      sim.solve(512)
+    }
+    sim.step()
+    peakRate = Math.max(peakRate,Math.hypot(s[10],s[11],s[12]))
+    tick++
+  }
+  const alpha = time-Math.floor(time)
+  sim.frame(frame ? 1/60 : 0,16/9,(scene.passed+1)%gates.length,true,alpha)
+  const [x,y,z,vx,,vz,w,qx,qy,qz] = sim.pose
+  assert(Math.abs(Math.hypot(w,qx,qy,qz)-1)<1e-5)
+  for (const [axis,position] of [x,y,z].entries()) {
+    const interpolated = s[axis]-(1-alpha)*0.004*s[axis+3]
+    assert(Math.abs(position-interpolated)<1e-5)
+  }
+  const forwardSpeed = -2*(qx*qz+w*qy)*vx+(2*(qx*qx+qy*qy)-1)*vz
+  if (Math.hypot(vx,vz)>1 && forwardSpeed<0) backward++
+  const yaw = sim.camera[3]
+  if (frame) peakPan = Math.max(peakPan,Math.abs(yaw-previousYaw))
+  previousYaw = yaw
+}
+console.log("15s slalom", { gates: scene.passed, backward, degreesPerSecond: peakRate*180/Math.PI, degreesPerFrame: peakPan*180/Math.PI })
+assert(scene.passed >= gates.length && backward === 0)
+assert(peakRate < 4 && peakPan < 2*Math.PI/180)

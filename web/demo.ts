@@ -19,7 +19,11 @@ export function course(sim: Flight) {
     const length = Math.hypot(x-px,z-pz)
     s[25] = (x-px)/length
     s[26] = (z-pz)/length
-    sim.target(x + 0.65*s[25],y,z + 0.65*s[26])
+    const [nx,,nz] = gates[(passed+2) % gates.length]
+    const nextLength = Math.hypot(nx-x,nz-z)
+    s[30] = (nx-x)/nextLength
+    s[31] = (nz-z)/nextLength
+    sim.target(x,y,z)
   }
   function pillars() {
     for (let i = 0; i < gates.length; i++) {
@@ -53,6 +57,9 @@ export function course(sim: Flight) {
     } else {
       s.set(gates[0])
       aim()
+      const yaw = Math.atan2(-s[25],-s[26])
+      s[6] = Math.cos(yaw/2)
+      s[8] = Math.sin(yaw/2)
     }
   }
   return {
@@ -76,10 +83,6 @@ export function course(sim: Flight) {
 // leaves the vehicle enough room to brake.
 export function gust(sim: Flight) {
   const s = sim.state
-  gates.forEach(([x,y,z],i) => {
-    const [px,,pz] = gates[(i+gates.length-1)%gates.length]
-    s.set([x,y,z,Math.atan2(x-px,z-pz)],62940+4*i)
-  })
   let dx = 1, dz = 0, nearest = Infinity
   for (let i = 0; i < s[20]; i++) {
     const j = 32 + 8*i

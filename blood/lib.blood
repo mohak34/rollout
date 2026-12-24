@@ -29,12 +29,23 @@ pub fn disturb(mut s: [f32], x: f32, y: f32, z: f32) {
     s[12] = s[12] + 3.5
 }
 
-fn motor(force: f32) -> f32 { force.clamp(0.0, 6.5) }
+// First-order motor response, 20 ms time constant at 250 Hz.
+fn motor(previous: f32, command: f32) -> f32 {
+    previous + 0.18127*(command.clamp(0.0,6.5)-previous)
+}
+
+fn tilt_torque(error:f32, rate:f32) -> f32 {
+    let desired = (10.0*error).clamp(-1.8,1.8)
+    (0.012/0.56)*32.0*(desired-rate)
+}
 
 // World Y is up. The geometric controller rotates body Y toward the
 // commanded specific force. X-frame rotor order is ++, -+, --, +- (x,z).
 @export("step")
-pub fn step_wasm(mut s: [f32]) { step(mut s) }
+pub fn step_wasm(mut s: [f32]) {
+    for i in 0..10 { s[62970+i] = s[i] }
+    step(mut s)
+}
 
 fn step(mut s: [f32]) {
     let dt = 0.004f32
@@ -52,13 +63,21 @@ fn step(mut s: [f32]) {
     let bx = (1.0 - 2.0*(y*y + z*z))*fx + 2.0*(x*y + w*z)*fy + 2.0*(x*z - w*y)*fz
     let bz = 2.0*(x*z + w*y)*fx + 2.0*(y*z - w*x)*fy + (1.0 - 2.0*(x*x + y*y))*fz
     let base = 0.25 * (ux*fx + uy*fy + uz*fz)
-    let a = (0.012 / 0.56) * (625.0*bz*inv - 46.0*s[10])
-    let b = (0.021 / 0.072) * (-10.0*y - 5.0*s[11])
-    let c = (0.012 / 0.56) * (-625.0*bx*inv - 46.0*s[12])
-    let m0 = motor(base - a + b + c)
-    let m1 = motor(base - a - b - c)
-    let m2 = motor(base + a + b - c)
-    let m3 = motor(base + a - b + c)
+    let a = tilt_torque(bz*inv,s[10])
+    let c = tilt_torque(-bx*inv,s[12])
+
+    // Point local -Z along velocity 120 ms ahead. Hold heading at
+    // low speed so residual hover corrections cannot spin the vehicle.
+    let heading = std.f32.atan2(2.0*(x*z+w*y),1.0-2.0*(x*x+y*y))
+    let course = std.f32.atan2(-s[3]-0.12*s[27],-s[5]-0.12*s[29])
+    let error = course-heading
+    let moving = ((sq(s[3])+sq(s[5])-0.09)*1.5).clamp(0.0,1.0)
+    let yaw_rate = (4.8*std.f32.atan2(error.sin(),error.cos())).clamp(-2.6,2.6)*moving
+    let b = (0.021/0.072)*(10.0*(yaw_rate-s[11])).clamp(-6.0,6.0)
+    let m0 = motor(s[13],base-a+b+c)
+    let m1 = motor(s[14],base-a-b-c)
+    let m2 = motor(s[15],base+a+b-c)
+    let m3 = motor(s[16],base+a-b+c)
     s[13] = m0
     s[14] = m1
     s[15] = m2
@@ -120,7 +139,14 @@ fn predict(mut s: [f32], k: u32, mut seed: u32, best: bool) -> f32 {
     let last_y = s[28]
     let last_z = s[29]
     let spread = (sq(x-s[17])+sq(y-s[18])+sq(z-s[19])+sq(vx)+sq(vy)+sq(vz)).sqrt().clamp(0.0, 1.0)
+    let remaining = ((s[17]-x)*s[25]+(s[19]-z)*s[26]).max(0.0)
     for t in 0..32u32 {
+        // Preview the exit leg as the predicted gate crossing approaches.
+        let time = (t+1).to_f32()*0.04
+        let ahead = (3.1*time-remaining).max(0.0)
+        let approach = (remaining-1.55-4.8*time).max(0.0)
+        let tx = s[17]-approach*s[25]+ahead*(0.62*s[30]+0.38*s[25])
+        let tz = s[19]-approach*s[26]+ahead*(0.62*s[31]+0.38*s[26])
         let j = 128 + 3*t
         let u = s[j]
         let v = s[j+1]
@@ -131,16 +157,16 @@ fn predict(mut s: [f32], k: u32, mut seed: u32, best: bool) -> f32 {
                 ey = random(mut seed)*4.0*spread
                 ez = random(mut seed)*8.0*spread
             }
-            u = (0.65*u + 0.35*(5.0*(s[17]-x)-3.8*vx).clamp(-7.0,7.0) + ex).clamp(-8.0,8.0)
+            u = (0.65*u + 0.35*(5.0*(tx-x)-3.8*vx).clamp(-7.0,7.0) + ex).clamp(-8.0,8.0)
             v = (0.65*v + 0.35*(7.0*(s[18]-y)-4.5*vy).clamp(-4.0,6.0) + ey).clamp(-5.0,7.0)
-            h = (0.65*h + 0.35*(5.0*(s[19]-z)-3.8*vz).clamp(-7.0,7.0) + ez).clamp(-8.0,8.0)
+            h = (0.65*h + 0.35*(5.0*(tz-z)-3.8*vz).clamp(-7.0,7.0) + ez).clamp(-8.0,8.0)
             let offset = 13248 + k*96 + 3*t
             s[offset] = u
             s[offset+1] = v
             s[offset+2] = h
         }
-        ax = ax + 0.4*(u-ax)
-        az = az + 0.4*(h-az)
+        ax = ax + 0.21*(u-ax)
+        az = az + 0.21*(h-az)
         vx = vx + 0.04*(ax-0.18*vx)
         vy = vy + 0.04*(v-0.18*vy)
         vz = vz + 0.04*(az-0.18*vz)
@@ -153,21 +179,21 @@ fn predict(mut s: [f32], k: u32, mut seed: u32, best: bool) -> f32 {
             s[out+1] = y
             s[out+2] = z
         }
-        let dx = x-s[17]
+        let dx = x-tx
         let dy = y-s[18]
-        let dz = z-s[19]
+        let dz = z-tz
         let tracking = sq(dx)+2.0*sq(dy)+sq(dz)
         let speed = sq(vx)+sq(vy)+sq(vz)
-        let lateral = dx*s[26]-dz*s[25]
-        total = total + tracking + 0.14*speed + 0.015*(sq(u)+sq(v)+sq(h))
-        total = total + 0.02*(sq(u-last_x)+sq(v-last_y)+sq(h-last_z))
-        total = total + 1.5*sq(lateral)/(1.0+sq(dx*s[25]+dz*s[26]))
+        let lateral = (x-s[17])*s[26]-(z-s[19])*s[25]
+        let along = (x-s[17])*s[25]+(z-s[19])*s[26]
+        total = total + tracking + 0.145*speed+0.75*(speed-18.0).max(0.0) + 0.015*(sq(u)+sq(v)+sq(h))
+        total = total + 0.12*(sq(u-last_x)+sq(v-last_y)+sq(h-last_z))
+        total = total + 5.0*sq(lateral)/(1.0+4.0*sq(along))
         last_x = u
         last_y = v
         last_z = h
         if t == 31 { total = total + 7.0*tracking + speed }
         total = total + barrier(y-0.25) + barrier(5.75-y) + barrier(12.0-x.abs()) + barrier(12.0-z.abs())
-        let time = (t+1).to_f32()*0.04
         for i in 0..obstacles {
             let o = 32 + i*8
             let ox = x-s[o]-time*s[o+4]
@@ -225,8 +251,13 @@ fn solve(mut s: [f32], count: u32) {
         }
         s[128+j] = value/sum
     }
+    // Predict the displayed trajectory with the same filtered command
+    // the motors will receive on the next physics tick.
+    for i in 0..3 {
+        s[27+i] = s[27+i]+0.46*(s[128+i]-s[27+i])
+        s[128+i] = s[27+i]
+    }
     let _ = predict(mut s, 0, mut seed, true)
-    for i in 0..3 { s[27+i] = s[128+i] }
     for j in 0..93 { s[128+j] = s[131+j] }
 }
 

@@ -8,7 +8,7 @@ type Quad = WebAssembly.Exports & {
   disturb(ptr: number, length: number, x: number, y: number, z: number): void
   solve(ptr: number, length: number, count: Samples): void
   aircraft(ptr: number, length: number): number
-  frame(ptr: number, length: number, dt: number, aspect: number, active: number, follow: number): number
+  frame(ptr: number, length: number, dt: number, aspect: number, active: number, follow: number, alpha: number): number
   step(ptr: number, length: number): void
 }
 
@@ -32,8 +32,9 @@ export async function flight(binary: ArrayBuffer) {
     angles: state.subarray(62924,62928),
     vertices: state.subarray(63100,140000),
     lines: state.subarray(140000,156896),
+    pose: state.subarray(62980,62990),
     camera: state.subarray(62919,62924),
-    frame: (dt: number, aspect: number, active: number, follow: boolean) => api.frame(ptr,n,dt,aspect,active,Number(follow)),
+    frame: (dt: number, aspect: number, active: number, follow: boolean, alpha = 1) => api.frame(ptr,n,dt,aspect,active,Number(follow),alpha),
     optimal: state.subarray(224, 320),
     paths: state.subarray(320, 12608),
     costs: state.subarray(12608, 12736),

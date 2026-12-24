@@ -87,21 +87,34 @@ fn hall(mut s:[f32]) {
 }
 
 @export("frame")
-pub fn frame(mut s:[f32], dt:f32, aspect:f32, active:i32, follow:i32) -> u32 {
+pub fn frame(mut s:[f32], dt:f32, aspect:f32, active:i32, follow:i32, alpha:f32) -> u32 {
+    // Keep rendering one physics tick behind. Adjacent quaternions are
+    // close enough for normalized linear interpolation.
+    for i in 0..10 {
+        s[62980+i] = if alpha == 1.0 { s[i] } else { s[62970+i]+alpha*(s[i]-s[62970+i]) }
+    }
+    let norm = (sq(s[62986])+sq(s[62987])+sq(s[62988])+sq(s[62989])).sqrt()
+    for i in 62986..62990 { s[i] = s[i]/norm }
     if follow != 0 {
-        let dx = s[17]-s[0]
-        let dz = s[19]-s[2]
-        let angle = std.f32.atan2(dx,dz)
-        let delta = angle-s[62918]
-        if dt == 0.0 { s[62918] = angle }
-        if dx*dx+dz*dz > 0.2 {
-            s[62918] = s[62918]+std.f32.atan2(delta.sin(),delta.cos())*(1.0-(-4.0*dt).exp())
+        // Aim 440 ms down the predicted path, holding the last heading at hover.
+        let dx = s[254]-s[62980]
+        let dz = s[256]-s[62982]
+        if dt == 0.0 {
+            s[62918] = std.f32.atan2(s[17]-s[0],s[19]-s[2])
+            s[62928] = 0.0
         }
+        let desired = 0.0f32
+        if dx*dx+dz*dz > 0.09 {
+            let delta = std.f32.atan2(dx,dz)-s[62918]
+            desired = (3.2*std.f32.atan2(delta.sin(),delta.cos())).clamp(-1.8,1.8)
+        }
+        s[62928] = s[62928]+(desired-s[62928])*(1.0-(-7.0*dt).exp())
+        s[62918] = s[62918]+dt*s[62928]
         let yaw = s[62918]
         let zoom = (1.18/aspect).clamp(0.84,3.2)
-        s[62919] = s[0] - zoom*(1.48*yaw.sin()+1.08*yaw.cos())
-        s[62920] = s[1] + 1.03*zoom
-        s[62921] = s[2] - zoom*(1.48*yaw.cos()-1.08*yaw.sin())
+        s[62919] = s[62980] - zoom*(1.48*yaw.sin()+1.08*yaw.cos())
+        s[62920] = s[62981] + 1.03*zoom
+        s[62921] = s[62982] - zoom*(1.48*yaw.cos()-1.08*yaw.sin())
         s[62922] = yaw+0.63-0.32*aspect.clamp(0.18,1.0)
         s[62923] = 0.295
     }
@@ -139,7 +152,7 @@ pub fn frame(mut s:[f32], dt:f32, aspect:f32, active:i32, follow:i32) -> u32 {
     for i in 0..96u32 {
         let j = 156512+4*i
         for k in 0..3u32 {
-            s[j+k] = if dt == 0.0 || i == 95 { s[k] } else { s[j+4+k] }
+            s[j+k] = if dt == 0.0 || i == 95 { s[62980+k] } else { s[j+4+k] }
         }
         s[j+3] = -3.0-i.to_f32()/96.0
     }
