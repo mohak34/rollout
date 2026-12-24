@@ -9,7 +9,7 @@ const canvas = document.querySelector("canvas")!
 const help = "Click or drag to aim · Right-click or Space for a gust"
 
 async function start() {
-  const response = await fetch("/quad.wasm")
+  const response = await fetch("./quad.wasm")
   if (!response.ok) throw new Error("Flight module unavailable")
   const sim = await flight(await response.arrayBuffer())
   const view = display(canvas)
