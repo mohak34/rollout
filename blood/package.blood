@@ -1,0 +1,5 @@
+Package {
+    name: "quad"
+    version: "0.1.0"
+    ffi: Ffi { symbols: ["reset", "set_target", "disturb", "step"] }
+}

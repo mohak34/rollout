@@ -1,0 +1,74 @@
+namespace quad
+
+// Host buffer in SI units: x, y, vx, vy, angle, angular velocity,
+// left thrust, right thrust, target x, target y.
+@export("reset")
+pub fn reset(mut s: [f64]) {
+    for i in 0..10 { s[i] = 0.0 }
+    s[6] = 4.905
+    s[7] = 4.905
+}
+
+@export("set_target")
+pub fn set_target(mut s: [f64], x: f64, y: f64) {
+    s[8] = x
+    s[9] = y
+}
+
+@export("disturb")
+pub fn disturb(mut s: [f64], vx: f64, vy: f64, spin: f64) {
+    s[2] = s[2] + vx
+    s[3] = s[3] + vy
+    s[5] = s[5] + spin
+}
+
+@export("step")
+pub fn step(mut s: [f64], count: u32) {
+    let dt = 1.0 / 240.0
+    let gravity = 9.81
+    let arm = 0.22
+    let inertia = 0.024
+    for _ in 0..count {
+        // Position PD commands acceleration for a 1 kg vehicle.
+        let ax = 10.0 * (s[8] - s[0]) - 5.6 * s[2]
+        let lift = (gravity + 12.0 * (s[9] - s[1]) - 6.0 * s[3]).clamp(3.0, 17.0)
+        let bank = std.f64.atan2(-ax, lift).clamp(-0.68, 0.68)
+        let torque = inertia * (400.0 * (bank - s[4]) - 36.0 * s[5])
+        let vertical = s[4].cos()
+        let mean = 0.5 * lift / vertical.clamp(0.6, 1.0)
+        let split = torque / (2.0 * arm)
+        s[6] = (mean - split).clamp(0.0, 11.0)
+        s[7] = (mean + split).clamp(0.0, 11.0)
+
+        // Semi-implicit Euler uses the realized motor forces after saturation.
+        let thrust = s[6] + s[7]
+        s[2] = s[2] + dt * (-thrust * s[4].sin() - 0.18 * s[2])
+        s[3] = s[3] + dt * (thrust * vertical - gravity - 0.18 * s[3])
+        s[5] = s[5] + dt * arm * (s[7] - s[6]) / inertia
+        s[0] = s[0] + dt * s[2]
+        s[1] = s[1] + dt * s[3]
+        s[4] = s[4] + dt * s[5]
+    }
+}
+
+test "hover balances gravity" {
+    let s = [0.0f64; 10]
+    reset(mut s)
+    step(mut s, 480)
+    assert s[1].abs() < 0.00001
+    assert s[4] == 0.0
+}
+
+test "saturated maneuver settles" {
+    let s = [0.0f64; 10]
+    reset(mut s)
+    set_target(mut s, 5.0, -2.0)
+    for _ in 0..1200 {
+        step(mut s, 1)
+        assert s[6] >= 0.0 && s[6] <= 11.0
+        assert s[7] >= 0.0 && s[7] <= 11.0
+        assert s[4].abs() < 0.8
+    }
+    assert (s[0] - 5.0).abs() < 0.001
+    assert (s[1] + 2.0).abs() < 0.001
+}
