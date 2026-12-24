@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Blood Quad | Planar flight</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <h1><svg width="38" height="28" viewBox="0 0 38 28" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true">
+      <path d="M0 6h14m10 0h14M7 9v5l12 6 12-6V9"/><path fill="currentColor" d="M16 13h6v9h-6z"/>
+    </svg>Blood Quad</h1>
+    <div class="badge"><span>Physics + Controller</span> Blood → Wasm</div>
+  </header>
+  <main>
+    <canvas tabindex="0" aria-label="Flight area. Click, drag or use arrow keys to move the target. Space applies a gust."></canvas>
+    <div id="hint" role="status">Initializing flight controller…</div>
+  </main>
+  <footer>
+    <section aria-label="Flight telemetry">
+      <div>Position · m<output id="position"></output></div>
+      <div>Tilt<output id="tilt"></output></div>
+      <div class="motors">
+        <label>L <meter id="left" max="11"></meter><output id="l"></output></label>
+        <label>R <meter id="right" max="11"></meter><output id="r"></output></label>
+      </div>
+      <div>Sim rate<output>240 Hz</output></div>
+      <div>Wasm step<output id="cost"></output></div>
+    </section>
+    <nav aria-label="Flight controls">
+      <button id="demo" aria-pressed="false">15s demo</button>
+      <button id="gust">Gust <kbd>Space</kbd></button>
+      <button id="reset">Reset</button>
+    </nav>
+  </footer>
+  <script type="module" src="/main.ts"></script>
+</body>
+</html>

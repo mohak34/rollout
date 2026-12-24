@@ -1,0 +1,59 @@
+:root {
+  color-scheme: dark;
+  font: 14px system-ui, sans-serif;
+  color: #f3f8ff;
+  background: #0b111b;
+  --ice: #6bf2e2;
+  --line: #273344;
+  --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+}
+* { box-sizing: border-box }
+body { margin: 0; height: 100dvh; display: grid; grid-template-rows: auto minmax(180px, 1fr) auto }
+header, footer, h1, section, nav, label, .badge { display: flex; align-items: center }
+header, footer { justify-content: space-between; padding: 18px 3vw; gap: 16px }
+header { border-bottom: 1px solid var(--line) }
+h1 { margin: 0; gap: 10px; font-size: 21px; letter-spacing: -.8px }
+svg, .badge, label { color: var(--ice) }
+.badge { font: 13px var(--mono); gap: 14px }
+.badge span { color: #a3b2c7; font: 13px system-ui }
+main { position: relative; background: radial-gradient(ellipse at center, #112234, #070d16 86%) }
+canvas { position: absolute; width: 100%; height: 100%; touch-action: none; cursor: crosshair }
+#hint { position: absolute; bottom: 14px; width: 100%; text-align: center; color: #b3c4d6; pointer-events: none; text-shadow: 0 1px 4px black }
+footer { border-top: 1px solid var(--line); padding-block: 23px }
+section { gap: clamp(16px, 3vw, 68px); color: #a3b2c7; font-size: 12px }
+output { display: block; color: #eef6ff; font: 16px var(--mono); margin-top: 5px }
+#position { min-width: 14ch }
+#tilt { min-width: 7ch }
+#cost { min-width: 8ch }
+label { font: 12px var(--mono); gap: 9px }
+label + label { margin-top: 8px }
+label output { font-size: 12px; margin: 0; width: 6ch; text-align: right }
+meter { width: clamp(50px, 7vw, 140px); height: 12px; background: transparent; border: none }
+meter::-webkit-meter-bar { background: #263747; border: none }
+meter::-webkit-meter-optimum-value { background: var(--ice) }
+meter::-moz-meter-bar { background: var(--ice) }
+nav { gap: 8px }
+button { border-radius: 7px; border: 1px solid #354357; background: #152031; padding: 0 17px; height: 44px; font: 600 14px system-ui; cursor: pointer; color: inherit }
+button:hover { border-color: var(--ice) }
+button:focus-visible, canvas:focus-visible { outline: 2px solid #ffba74; outline-offset: -3px }
+#demo { background: var(--ice); color: #071418; border-color: transparent; min-width: 112px }
+#demo:hover { background: #affff6 }
+kbd { font: 11px var(--mono); margin-left: 7px; border: 1px solid #495870; padding: 2px 4px; border-radius: 4px }
+@media (max-width: 1060px) {
+  footer { flex-direction: column; padding-block: 14px }
+  section, nav { width: min(100%, 680px); justify-content: space-between }
+  button { flex: 1 }
+}
+@media (max-width: 600px) {
+  .badge span, kbd { display: none }
+  .badge, #hint { font-size: 12px }
+  h1 { font-size: 17px; gap: 5px }
+  svg { width: 29px }
+  section { gap: 10px; flex-wrap: wrap; font-size: 11px }
+  output { font-size: 13px }
+  .motors { order: 1; width: 100%; display: flex; gap: 14px }
+  label { flex: 1 }
+  label + label { margin: 0 }
+  meter { flex: 1 }
+  button { padding: 0 6px }
+}

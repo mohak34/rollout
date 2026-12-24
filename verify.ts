@@ -1,3 +1,4 @@
+import { demoTarget } from "./web/demo"
 import assert from "node:assert/strict"
 import { flight, hz } from "./web/flight"
 
@@ -25,3 +26,13 @@ settle("recovery")
 sim.reset()
 assert.equal(sim.state.x, 0)
 assert.equal(sim.state.tx, 0)
+
+for (let tick = 0; tick < 15 * hz; tick++) {
+  demoTarget(sim, tick, { x: 8, y: 4 })
+  sim.step(1)
+  assert(Object.values(sim.state).every(Number.isFinite))
+  assert(Math.abs(sim.state.angle) < 0.85)
+}
+const { x, y, vx, vy } = sim.state
+console.log("demo finish", { x, y, vx, vy })
+assert(Math.hypot(x, y, vx, vy) < 0.02)
