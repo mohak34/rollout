@@ -1,123 +1,83 @@
-import { demoTarget } from "./demo"
+import { course, gust, type Mode } from "./demo"
 import { display } from "./display"
-import { flight, hz } from "./flight"
+import { flight, type Samples } from "./flight"
 
 const element = (id: string) => document.getElementById(id)!
 const hint = element("hint")
-const demo = element("demo")
 const canvas = document.querySelector("canvas")!
-const help = "Click or drag to aim · Right-click or Space for a gust"
+const select = document.querySelector("select")!
+const modes = document.querySelectorAll<HTMLButtonElement>("#modes button")
 
 async function start() {
   const response = await fetch("./quad.wasm")
   if (!response.ok) throw new Error("Flight module unavailable")
-  const sim = await flight(await response.arrayBuffer())
-  const view = display(canvas)
-  let demoTick: number | null = null
-  let tick = 0
-  let previous = performance.now(), pending = 0, elapsed = 0, samples = 0
-  const left = document.querySelector<HTMLMeterElement>("#left")!
-  const right = document.querySelector<HTMLMeterElement>("#right")!
-
-  function mode(active: boolean) {
-    demoTick = active ? 0 : null
-    demo.setAttribute("aria-pressed", String(active))
-    demo.textContent = active ? "Stop demo" : "15s demo"
-    hint.textContent = active ? "Waypoint tracking" : help
+  const binary = await response.arrayBuffer()
+  const sim = await flight(binary)
+  const s = sim.state
+  const scene = course(sim)
+  const view = display(canvas,sim,scene)
+  element("size").textContent = (binary.byteLength/1024).toFixed(1) + " KiB"
+  let count: Samples = 512
+  let tick = 0, elapsed = 0, solves = 0, pending = 0
+  function reset(mode: Mode) {
+    scene.reset(mode)
+    view.reset()
+    tick = elapsed = solves = 0
+    pending = 0.004
+    for (const button of modes) button.setAttribute("aria-pressed",String(button.textContent === mode))
+    hint.textContent = mode === "Target" ? "Click the floor to aim · Drag a pillar to reroute" : ""
   }
-  function reset() {
-    mode(false)
-    sim.reset()
-    view.clear()
+  for (const button of modes) button.onclick = () => reset(button.textContent as Mode)
+  element("reset").onclick = () => reset(scene.mode)
+  element("gust").onclick = () => gust(sim)
+  element("camera").onclick = () => {
+    const follow = view.toggle()
+    element("camera").textContent = follow ? "Camera · Follow" : "Camera · Orbit"
   }
-  function gust() {
-    const { x, y } = sim.state
-    sim.disturb(x > 0 ? -4 : 4, y > 0 ? -2.5 : 2.5, 3)
-  }
-  function aim(x: number, y: number) {
-    mode(false)
-    const bounds = view.bounds
-    const limit = (n: number, max: number) => Math.max(-max, Math.min(n, max))
-    sim.target(limit(x, bounds.x * 0.88), limit(y, bounds.y * 0.82))
-  }
-  function point(event: PointerEvent) {
-    const { x, y } = view.pointer(event)
-    aim(x, y)
-  }
-  canvas.onpointerdown = event => {
-    if (event.button !== 0) return
-    canvas.setPointerCapture(event.pointerId)
-    point(event)
-  }
-  canvas.onpointermove = event => {
-    if (canvas.hasPointerCapture(event.pointerId)) point(event)
-  }
-  canvas.oncontextmenu = event => {
-    event.preventDefault()
-    gust()
+  select.onchange = () => {
+    count = select.value === "128" ? 128 : select.value === "256" ? 256 : 512
+    solves = elapsed = 0
   }
   window.onkeydown = event => {
-    if (event.code === "Space" && !(event.target instanceof HTMLButtonElement)) {
-      event.preventDefault()
-      if (!event.repeat) gust()
-    }
-    if (event.key.startsWith("Arrow")) {
-      event.preventDefault()
-      const { tx, ty } = sim.state
-      aim(tx + (event.key === "ArrowRight" ? 0.5 : event.key === "ArrowLeft" ? -0.5 : 0),
-        ty + (event.key === "ArrowUp" ? 0.5 : event.key === "ArrowDown" ? -0.5 : 0))
-    }
+    if (event.code !== "Space" || event.target === select) return
+    if (event.target instanceof HTMLButtonElement && event.target.matches(":focus-visible")) return
+    event.preventDefault()
+    if (!event.repeat) gust(sim)
   }
-  element("gust").onclick = gust
-  element("reset").onclick = reset
-  demo.onclick = () => {
-    if (demoTick !== null) {
-      mode(false)
-      sim.target(sim.state.x, sim.state.y)
-    } else {
-      reset()
-      mode(true)
-    }
-    canvas.focus()
-  }
-
+  reset("Slalom")
+  let previous = performance.now()
   function frame(now: number) {
-    pending += Math.min(0.1, Math.max(0, now - previous) / 1000) * hz
+    const dt = Math.max(0,Math.min(0.1,(now-previous)/1000))
     previous = now
-    while (pending >= 1) {
-      if (demoTick !== null) {
-        if (demoTick === hz * 5) hint.textContent = "Gust · Recovering"
-        if (demoTick === hz * 7) hint.textContent = "Figure eight"
-        if (demoTick === hz * 12) hint.textContent = "Returning to hover"
-        demoTarget(sim, demoTick++, view.bounds)
-        if (demoTick === hz * 15) mode(false)
+    pending += dt
+    while (pending >= 0.004) {
+      const solve = tick%10 === 0
+      if (solve) {
+        scene.update()
+        const start = performance.now()
+        sim.solve(count)
+        elapsed += performance.now()-start
+        if (++solves >= 6 || tick === 0) {
+          const ms = elapsed/solves
+          element("plan").textContent = count + " × 32 steps"
+          element("time").textContent = ms.toFixed(2) + " ms"
+          element("rate").textContent = ms > 0 ? (s[23]/ms/1000).toFixed(1) + " M steps/s" : "—"
+          element("speed").textContent = Math.hypot(s[3],s[4],s[5]).toFixed(1) + " m/s"
+          elapsed = solves = 0
+        }
       }
-      const before = performance.now()
-      sim.step(1)
-      elapsed += performance.now() - before
-      samples++
-      pending--
-      if (++tick % 4 === 0) view.sample(sim.state)
+      sim.step()
+      if (tick%5 === 0) view.sample(solve)
+      tick++
+      pending -= 0.004
     }
-    const s = sim.state
-    view.draw(s, now)
-    element("position").textContent = s.x.toFixed(2) + ", " + s.y.toFixed(2)
-    element("tilt").textContent = (s.angle * 180 / Math.PI).toFixed(1) + "°"
-    left.value = s.left
-    right.value = s.right
-    element("l").textContent = s.left.toFixed(1) + " N"
-    element("r").textContent = s.right.toFixed(1) + " N"
-    if (samples >= hz) {
-      element("cost").textContent = (elapsed * 1000 / samples).toFixed(1) + " µs"
-      elapsed = samples = 0
-    }
+    view.draw(dt)
     requestAnimationFrame(frame)
   }
-  reset()
   requestAnimationFrame(frame)
 }
 
 start().catch(error => {
-  hint.textContent = "Flight controller failed to load. Reload to retry."
+  hint.textContent = "Unable to start flight. Check WebGL 2 support and reload."
   console.error(error)
 })

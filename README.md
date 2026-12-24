@@ -1,10 +1,10 @@
 # Blood Quad
 
-A planar quadrotor simulator. Blood runs the cascaded position and attitude PD controller, clamps each rotor to 0–11 N, and advances the rigid body at 240 Hz with semi-implicit Euler. TypeScript sends waypoints and impulses and draws the shared Wasm state on Canvas.
+A six-degree-of-freedom quadrotor with a model predictive path integral (MPPI) controller. Blood 0.0.22 compiles the plant and optimizer to WebAssembly. Three.js draws the actual sampled trajectories and the prediction from the weighted control sequence.
 
-## Build and check
+## Build and verify
 
-Use Blood 0.0.22, Bun and a Node runtime compatible with Vite. From the repository root, run
+With Blood, Bun and Node installed, run these from the repository root.
 
 ```sh
 export PATH="$HOME/.blood/bin:$PATH"
@@ -15,14 +15,20 @@ bun run build
 bun run verify web/dist/quad.wasm
 ```
 
-The build compiles Blood to Wasm and bundles the app in `web/dist`. The headless check exercises waypoint tracking, impulse recovery, reset and the full demo.
+The headless run checks the production module against a blocked waypoint, an impulse, slalom laps and moving pillars. It times Wasm solves on the current machine, excluding rendering. Throughput counts prediction steps.
 
-## Preview
+## Run
 
 ```sh
 bun run preview
 ```
 
-The preview binds to loopback on port 5173. Select **15s demo** for a waypoint hop, gust, figure eight and return to hover. Click or drag to take control, or use the arrow keys. Right-click, press Space with the canvas focused, or select **Gust** to apply an impulse. **Reset** returns to the origin.
+The server binds to loopback on port 5173. Use a WebGL 2 browser. Slalom starts immediately. Moving adds drifting pillars. In Target, click the floor to set a waypoint or drag a pillar. Orbit enables camera drag and wheel zoom. Gust or Space kicks the drone away from the nearest pillar and adds angular velocity. Reset restarts the current scenario.
 
-The step readout averages calls into Wasm over 240 ticks. Browser timer precision can limit its accuracy.
+## Flight model
+
+The 1 kg rigid body integrates quaternion attitude, body rates, thrust, gravity and linear drag at 250 Hz. A geometric attitude controller mixes the desired force and torque into four motors limited to 6.5 N each.
+
+Every 40 ms, one single-threaded Wasm call samples 128, 256 or 512 candidate control sequences with xorshift noise. Each predicts 32 steps using a reduced translation model with thrust lag. Costs include tracking, gate alignment, velocity, actuator effort, smoothness, arena limits and clearance from up to 12 moving cylinders or spheres. The solver weights samples by exp(-(cost - minimum) / 14), applies the first weighted command and shifts the rest for the next solve. Avoidance is a cost penalty and cannot guarantee safety if a pillar is dragged onto the drone.
+
+The renderer reads 128 paths, normalized costs and the weighted plan from persistent views into Wasm memory. Red paths predict collisions. The white line shows the weighted plan. The moving obstacles use constant-velocity prediction over the 1.28-second horizon.

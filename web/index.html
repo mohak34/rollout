@@ -2,38 +2,36 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Blood Quad | Planar flight</title>
-  <link rel="stylesheet" href="/style.css">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Blood Quad · MPPI</title>
+  <link rel="stylesheet" href="./style.css">
 </head>
 <body>
+  <canvas tabindex="0" aria-label="3D flight arena. In Target mode click the floor or drag a pillar. Space applies a gust."></canvas>
   <header>
-    <h1><svg width="38" height="28" viewBox="0 0 38 28" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true">
-      <path d="M0 6h14m10 0h14M7 9v5l12 6 12-6V9"/><path fill="currentColor" d="M16 13h6v9h-6z"/>
-    </svg>Blood Quad</h1>
-    <div class="badge"><span>Physics + Controller</span> Blood → Wasm</div>
+    <h1><svg width="32" height="28" viewBox="0 0 32 28" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M5 4l22 20M5 24L27 4"/><circle cx="5" cy="5" r="3.5"/><circle cx="27" cy="5" r="3.5"/><circle cx="5" cy="23" r="3.5"/><circle cx="27" cy="23" r="3.5"/></svg>BLOOD-QUAD</h1>
+    <p>6-DoF MPPI · BLOOD → WASM</p>
+    <dl>
+      <dt>Plan</dt><dd id="plan"></dd>
+      <dt>Solve</dt><dd id="time"></dd>
+      <dt>Throughput</dt><dd id="rate"></dd>
+      <dt>Wasm</dt><dd id="size"></dd>
+      <dt>Speed</dt><dd id="speed"></dd>
+    </dl>
   </header>
-  <main>
-    <canvas tabindex="0" aria-label="Flight area. Click, drag or use arrow keys to move the target. Space applies a gust."></canvas>
-    <div id="hint" role="status">Initializing flight controller…</div>
-  </main>
+  <aside><span>Optimal</span><span>Candidate</span><span>Collision</span></aside>
   <footer>
-    <section aria-label="Flight telemetry">
-      <div>Position · m<output id="position"></output></div>
-      <div>Tilt<output id="tilt"></output></div>
-      <div class="motors">
-        <label>L <meter id="left" max="11"></meter><output id="l"></output></label>
-        <label>R <meter id="right" max="11"></meter><output id="r"></output></label>
+    <div id="hint" role="status">Loading flight module…</div>
+    <nav aria-label="Simulation">
+      <div id="modes">
+        <button aria-pressed="true">Slalom</button><button>Moving</button><button>Target</button>
       </div>
-      <div>Sim rate<output>240 Hz</output></div>
-      <div>Wasm step<output id="cost"></output></div>
-    </section>
-    <nav aria-label="Flight controls">
-      <button id="demo" aria-pressed="false">15s demo</button>
+      <select aria-label="Rollouts per solve"><option>128</option><option>256</option><option selected>512</option></select>
       <button id="gust">Gust <kbd>Space</kbd></button>
+      <button id="camera">Camera · Follow</button>
       <button id="reset">Reset</button>
     </nav>
   </footer>
-  <script type="module" src="/main.ts"></script>
+  <script type="module" src="./main.ts"></script>
 </body>
 </html>

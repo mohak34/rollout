@@ -67,3 +67,21 @@ export function course(sim: Flight) {
     },
   }
 }
+
+// Push away from the nearest column so an impulse at the safety margin
+// leaves the vehicle enough room to brake.
+export function gust(sim: Flight) {
+  const s = sim.state
+  let dx = 1, dz = 0, nearest = Infinity
+  for (let i = 0; i < s[20]; i++) {
+    const j = 32 + 8*i
+    const x = s[0]-s[j], z = s[2]-s[j+2]
+    const distance = Math.hypot(x,z)
+    if (distance > 0 && distance < nearest) {
+      nearest = distance
+      dx = x/distance
+      dz = z/distance
+    }
+  }
+  sim.disturb(3.8*dx,2.3,3.8*dz)
+}

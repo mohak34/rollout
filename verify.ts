@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { flight, type Samples } from "./web/flight"
-import { course, gates, type Mode } from "./web/demo"
+import { course, gates, gust, type Mode } from "./web/demo"
 
 const binary = await Bun.file(Bun.argv[2] ?? "web/public/quad.wasm").arrayBuffer()
 console.log("Wasm KiB", binary.byteLength / 1024)
@@ -51,6 +51,7 @@ function benchmark(mode: Mode, count: Samples) {
   const ticks = 750
   for (let tick = 0; tick < ticks; tick++) {
     scene.update()
+    if (mode === "Slalom" && tick === 65) gust(sim)
     ms += advance(count)
   }
   ms /= ticks
