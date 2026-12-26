@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "blood-quad",
+      "name": "rollout",
       "devDependencies": {
         "@types/bun": "^1.5.0",
         "typescript": "^7.1.2",
