@@ -4,8 +4,8 @@
   "type": "module",
   "scripts": {
     "wasm": "mkdir -p web/public && cd blood && blood build quad --target wasm32-unknown-unknown --emit cdylib -o ../web/public/quad.wasm",
-    "build": "bun run wasm && vite build web --base=./",
-    "preview": "vite preview web --host 127.0.0.1 --port 5173 --strictPort",
+    "build": "bun run wasm && bun --bun run vite build web --base=./",
+    "preview": "bun --bun run vite preview web --host 127.0.0.1 --port 5173 --strictPort",
     "verify": "bun verify.ts"
   },
   "devDependencies": {
